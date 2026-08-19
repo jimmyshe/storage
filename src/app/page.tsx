@@ -7,7 +7,6 @@ import {
   Search,
   Plus,
   Minus,
-  Barcode,
   Camera,
   AlertTriangle,
   Clock,
@@ -23,7 +22,6 @@ import {
 } from 'lucide-react';
 import { Item, Category, Location } from '@/types';
 import ExpiryBadge from '@/components/ExpiryBadge';
-import BarcodeScannerModal from '@/components/BarcodeScannerModal';
 
 export default function HomePage() {
   const router = useRouter();
@@ -39,8 +37,7 @@ export default function HomePage() {
   const [selectedLocation, setSelectedLocation] = useState<string>('');
   const [statusFilter, setStatusFilter] = useState<'ACTIVE' | 'ALL'>('ACTIVE');
 
-  // Scanner modal
-  const [showScanner, setShowScanner] = useState(false);
+  // Actions
   const [actionLoadingId, setActionLoadingId] = useState<string | null>(null);
 
   // Undo Toast state
@@ -141,24 +138,6 @@ export default function HomePage() {
     }
   };
 
-  // Barcode scanned on Home
-  const handleBarcodeScanned = async (code: string) => {
-    setShowScanner(false);
-    try {
-      const res = await fetch(`/api/items/barcode/${encodeURIComponent(code)}`);
-      const data = await res.json();
-      if (data.found && data.item) {
-        router.push(`/items/${data.item.id}`);
-      } else {
-        if (confirm(`未找到条码 [${code}] 的物品，是否立即入库新建？`)) {
-          router.push(`/inbound?barcode=${encodeURIComponent(code)}`);
-        }
-      }
-    } catch (err) {
-      alert('条码检索异常');
-    }
-  };
-
   return (
     <div className="p-4 space-y-4">
       {/* Overview Stats Cards */}
@@ -236,14 +215,6 @@ export default function HomePage() {
             </button>
           )}
         </div>
-
-        <button
-          onClick={() => setShowScanner(true)}
-          className="p-2.5 rounded-2xl bg-emerald-600 text-white hover:bg-emerald-500 flex items-center justify-center shadow-sm shadow-emerald-600/30 active:scale-95 transition"
-          title="扫码查找"
-        >
-          <Barcode className="w-5 h-5" />
-        </button>
       </div>
 
       {/* Category Pills Slider */}
@@ -464,15 +435,6 @@ export default function HomePage() {
             </button>
           </div>
         </div>
-      )}
-
-      {/* Barcode scanner popup */}
-      {showScanner && (
-        <BarcodeScannerModal
-          title="扫码查找物品"
-          onClose={() => setShowScanner(false)}
-          onScan={handleBarcodeScanned}
-        />
       )}
     </div>
   );

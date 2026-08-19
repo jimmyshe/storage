@@ -1,4 +1,4 @@
-﻿import { DatabaseSync } from 'node:sqlite';
+import { DatabaseSync } from 'node:sqlite';
 import path from 'path';
 import fs from 'fs';
 import { Item, StockLog, Category, Location, ItemStatus, StockLogType } from '@/types';
@@ -423,30 +423,6 @@ export function getItemById(id: string): Item | null {
     WHERE i.id = ?
   `;
   const row = db.prepare(sql).get(id) as any;
-  if (!row) return null;
-  return mapItemRow(row, locMap);
-}
-
-export function getItemByBarcode(barcode: string): Item | null {
-  const db = getDb();
-  const locs = getAllLocations();
-  const locMap = new Map(locs.map((l) => [l.id, l.path || l.name]));
-
-  const sql = `
-    SELECT 
-      i.*,
-      c.name as category_name,
-      c.icon as category_icon,
-      c.color as category_color,
-      l.name as location_name
-    FROM items i
-    LEFT JOIN categories c ON i.category_id = c.id
-    LEFT JOIN locations l ON i.location_id = l.id
-    WHERE i.barcode = ? AND i.status != 'DEPLETED'
-    ORDER BY i.updated_at DESC
-    LIMIT 1
-  `;
-  const row = db.prepare(sql).get(barcode) as any;
   if (!row) return null;
   return mapItemRow(row, locMap);
 }

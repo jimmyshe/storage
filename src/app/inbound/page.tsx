@@ -1,10 +1,9 @@
-'use client';
+﻿'use client';
 
 import React, { useState, useEffect, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import {
   PackagePlus,
-  Barcode,
   Camera,
   Calendar,
   Layers,
@@ -19,7 +18,6 @@ import {
 import ImageUploader from '@/components/ImageUploader';
 import LocationSelector from '@/components/LocationSelector';
 import CategorySelector from '@/components/CategorySelector';
-import BarcodeScannerModal from '@/components/BarcodeScannerModal';
 import dayjs from 'dayjs';
 
 function InboundContent() {
@@ -27,7 +25,6 @@ function InboundContent() {
   const searchParams = useSearchParams();
 
   const [name, setName] = useState('');
-  const [barcode, setBarcode] = useState('');
   const [categoryId, setCategoryId] = useState('');
   const [locationId, setLocationId] = useState('');
   const [quantity, setQuantity] = useState(1);
@@ -42,18 +39,11 @@ function InboundContent() {
   const [price, setPrice] = useState('');
   const [notes, setNotes] = useState('');
 
-  const [showScanner, setShowScanner] = useState(false);
   const [loading, setLoading] = useState(false);
   const [matchedExisting, setMatchedExisting] = useState<any | null>(null);
 
-  // Check if barcode or templateItemId came from query
+  // Check if templateItemId came from query (for repurchasing same batch)
   useEffect(() => {
-    const qBarcode = searchParams.get('barcode');
-    if (qBarcode) {
-      setBarcode(qBarcode);
-      checkBarcode(qBarcode);
-    }
-
     const qTemplateId = searchParams.get('templateItemId');
     if (qTemplateId) {
       loadTemplateItem(qTemplateId);
@@ -67,7 +57,6 @@ function InboundContent() {
       if (data.item) {
         setMatchedExisting(data.item);
         setName(data.item.name);
-        if (data.item.barcode) setBarcode(data.item.barcode);
         if (data.item.categoryId) setCategoryId(data.item.categoryId);
         if (data.item.locationId) setLocationId(data.item.locationId);
         if (data.item.unit) setUnit(data.item.unit);
@@ -83,36 +72,6 @@ function InboundContent() {
     } catch (e) {
       console.error(e);
     }
-  };
-
-  const checkBarcode = async (code: string) => {
-    try {
-      const res = await fetch(`/api/items/barcode/${encodeURIComponent(code)}`);
-      const data = await res.json();
-      if (data.found && data.item) {
-        setMatchedExisting(data.item);
-        // Pre-fill form from existing item template
-        if (!name) setName(data.item.name);
-        if (!categoryId) setCategoryId(data.item.categoryId);
-        if (!locationId) setLocationId(data.item.locationId);
-        if (unit === '件' && data.item.unit) setUnit(data.item.unit);
-        if (images.length === 0 && data.item.images && data.item.images.length > 0) {
-          setImages(data.item.images);
-        }
-        if (data.item.paoDays && !hasPao) {
-          setHasPao(true);
-          setPaoDays(data.item.paoDays);
-        }
-      }
-    } catch (e) {
-      console.error(e);
-    }
-  };
-
-  const handleBarcodeScanned = (code: string) => {
-    setShowScanner(false);
-    setBarcode(code);
-    checkBarcode(code);
   };
 
   // Quick preset buttons for expiration dates
@@ -148,7 +107,6 @@ function InboundContent() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           name: name.trim(),
-          barcode: barcode.trim() || null,
           categoryId,
           locationId,
           quantity: Number(quantity),
@@ -166,7 +124,7 @@ function InboundContent() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || '入库失败');
 
-      // Navigate to item details or home
+      // Navigate to item details
       router.push(`/items/${data.item.id}`);
     } catch (err: any) {
       alert(err.message || '入库保存失败');
@@ -184,25 +142,16 @@ function InboundContent() {
             <PackagePlus className="w-6 h-6 text-emerald-600" />
             <span>物品入库录入</span>
           </h1>
-          <p className="text-xs text-gray-500 mt-0.5">支持条码扫描、拍照、保质期与位置记录</p>
+          <p className="text-xs text-gray-500 mt-0.5">支持实物拍照、分类定位、保质期与开封效期管理</p>
         </div>
-
-        <button
-          type="button"
-          onClick={() => setShowScanner(true)}
-          className="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold flex items-center space-x-1.5 shadow-sm shadow-emerald-600/30 active:scale-95 transition"
-        >
-          <Barcode className="w-4 h-4" />
-          <span>扫码识别</span>
-        </button>
       </div>
 
       {/* Matched existing hint */}
       {matchedExisting && (
         <div className="p-3 bg-emerald-50 dark:bg-emerald-950/40 rounded-2xl border border-emerald-200 dark:border-emerald-800 text-xs flex items-center justify-between">
           <div className="text-emerald-800 dark:text-emerald-200">
-            <span className="font-bold">识别到库中同款：</span>
-            <span>{matchedExisting.name}（已自动填充分类与信息）</span>
+            <span className="font-bold">已载入物品模板：</span>
+            <span>{matchedExisting.name}（已自动填充分类、位置与照片）</span>
           </div>
           <button
             type="button"
@@ -231,32 +180,11 @@ function InboundContent() {
             <input
               type="text"
               required
-              placeholder="例如：特仑苏纯牛奶 250ml、布洛芬缓释胶囊"
+              placeholder="例如：特仑苏纯牛奶 250ml、布洛芬缓释胶囊、厨房湿巾"
               value={name}
               onChange={(e) => setName(e.target.value)}
               className="w-full px-3.5 py-3 rounded-2xl border border-gray-200 dark:border-gray-700 bg-gray-50/50 dark:bg-gray-800/50 text-sm font-medium focus:outline-none focus:border-emerald-500 focus:bg-white transition"
             />
-          </div>
-
-          <div>
-            <label className="block text-xs font-bold text-gray-700 dark:text-gray-300 mb-1.5">商品条形码 (可选)</label>
-            <div className="flex space-x-2">
-              <input
-                type="text"
-                placeholder="例如：6920183719283"
-                value={barcode}
-                onChange={(e) => setBarcode(e.target.value)}
-                onBlur={() => barcode && checkBarcode(barcode)}
-                className="flex-1 px-3.5 py-2.5 rounded-2xl border border-gray-200 dark:border-gray-700 bg-gray-50/50 dark:bg-gray-800/50 text-sm focus:outline-none focus:border-emerald-500 font-mono"
-              />
-              <button
-                type="button"
-                onClick={() => setShowScanner(true)}
-                className="p-2.5 rounded-2xl bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 text-gray-700 dark:text-gray-300"
-              >
-                <Barcode className="w-5 h-5" />
-              </button>
-            </div>
           </div>
 
           {/* Category */}
@@ -341,7 +269,7 @@ function InboundContent() {
         {/* Section 4: Expiration & Dates */}
         <div className="bg-white dark:bg-gray-900 p-4 rounded-3xl border border-gray-200 dark:border-gray-800 space-y-3">
           <div>
-            <label className="block text-xs font-bold text-gray-700 dark:text-gray-300 mb-1">过期日期 / 保质期至</label>
+            <label className="block text-xs font-bold text-gray-700 dark:text-gray-300 mb-1">保质期至 / 过期日期 (可选)</label>
             <div className="relative">
               <input
                 type="date"
@@ -564,15 +492,6 @@ function InboundContent() {
           </button>
         </div>
       </form>
-
-      {/* Barcode scanner */}
-      {showScanner && (
-        <BarcodeScannerModal
-          title="扫描物品条形码入库"
-          onClose={() => setShowScanner(false)}
-          onScan={handleBarcodeScanned}
-        />
-      )}
     </div>
   );
 }

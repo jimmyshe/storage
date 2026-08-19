@@ -1,11 +1,10 @@
-'use client';
+﻿'use client';
 
 import React, { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   ArrowLeft,
   Edit3,
-  Barcode,
   Check,
   Calendar,
   Layers,
@@ -13,18 +12,17 @@ import {
   Tag,
   DollarSign,
   FileText,
+  Sparkles,
 } from 'lucide-react';
 import ImageUploader from '@/components/ImageUploader';
 import LocationSelector from '@/components/LocationSelector';
 import CategorySelector from '@/components/CategorySelector';
-import BarcodeScannerModal from '@/components/BarcodeScannerModal';
 import { Item, ItemStatus } from '@/types';
 
 export default function ItemEditPage({ params }: { params: { id: string } }) {
   const router = useRouter();
 
   const [name, setName] = useState('');
-  const [barcode, setBarcode] = useState('');
   const [categoryId, setCategoryId] = useState('');
   const [locationId, setLocationId] = useState('');
   const [quantity, setQuantity] = useState(1);
@@ -40,7 +38,6 @@ export default function ItemEditPage({ params }: { params: { id: string } }) {
   const [notes, setNotes] = useState('');
   const [status, setStatus] = useState<ItemStatus>('ACTIVE');
 
-  const [showScanner, setShowScanner] = useState(false);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
 
@@ -51,7 +48,6 @@ export default function ItemEditPage({ params }: { params: { id: string } }) {
         if (data.item) {
           const it: Item = data.item;
           setName(it.name);
-          setBarcode(it.barcode || '');
           setCategoryId(it.categoryId);
           setLocationId(it.locationId);
           setQuantity(it.quantity);
@@ -98,7 +94,6 @@ export default function ItemEditPage({ params }: { params: { id: string } }) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           name: name.trim(),
-          barcode: barcode.trim() || null,
           categoryId,
           locationId,
           quantity: Number(quantity),
@@ -170,25 +165,6 @@ export default function ItemEditPage({ params }: { params: { id: string } }) {
             />
           </div>
 
-          <div>
-            <label className="block text-xs font-bold text-gray-700 dark:text-gray-300 mb-1.5">商品条形码</label>
-            <div className="flex space-x-2">
-              <input
-                type="text"
-                value={barcode}
-                onChange={(e) => setBarcode(e.target.value)}
-                className="flex-1 px-3.5 py-2.5 rounded-2xl border border-gray-200 dark:border-gray-700 bg-gray-50/50 dark:bg-gray-800/50 text-sm focus:outline-none focus:border-emerald-500 font-mono"
-              />
-              <button
-                type="button"
-                onClick={() => setShowScanner(true)}
-                className="p-2.5 rounded-2xl bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 text-gray-700 dark:text-gray-300"
-              >
-                <Barcode className="w-5 h-5" />
-              </button>
-            </div>
-          </div>
-
           {/* Category */}
           <div>
             <label className="block text-xs font-bold text-gray-700 dark:text-gray-300 mb-1.5">
@@ -234,7 +210,7 @@ export default function ItemEditPage({ params }: { params: { id: string } }) {
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-bold text-gray-700 dark:text-gray-300 mb-1">保质期至 / 过期日期</label>
+              <label className="block text-xs font-bold text-gray-700 dark:text-gray-300 mb-1">保质期至 / 过期日期 (可选)</label>
               <input
                 type="date"
                 value={expiryDate}
@@ -407,18 +383,6 @@ export default function ItemEditPage({ params }: { params: { id: string } }) {
           <span>{submitting ? '正在保存...' : '保存修改'}</span>
         </button>
       </form>
-
-      {/* Barcode scanner */}
-      {showScanner && (
-        <BarcodeScannerModal
-          title="扫描更新条形码"
-          onClose={() => setShowScanner(false)}
-          onScan={(code) => {
-            setShowScanner(false);
-            setBarcode(code);
-          }}
-        />
-      )}
     </div>
   );
 }

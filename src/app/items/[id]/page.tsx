@@ -1,4 +1,4 @@
-﻿'use client';
+'use client';
 
 import React, { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
@@ -9,7 +9,6 @@ import {
   Trash2,
   MapPin,
   Tag,
-  Barcode,
   Calendar,
   DollarSign,
   Clock,
@@ -579,16 +578,6 @@ export default function ItemDetailPage({ params }: { params: { id: string } }) {
             </span>
             <span className="font-bold text-gray-800 dark:text-gray-200">
               {item.productionDate ? formatDate(item.productionDate) : '未设置'}
-            </span>
-          </div>
-
-          <div className="space-y-1 p-2.5 rounded-xl bg-gray-50 dark:bg-gray-800/40">
-            <span className="text-gray-400 flex items-center">
-              <Barcode className="w-3.5 h-3.5 mr-1" />
-              商品条形码
-            </span>
-            <span className="font-mono font-bold text-gray-800 dark:text-gray-200">
-              {item.barcode || '无条码'}
             </span>
           </div>
 
