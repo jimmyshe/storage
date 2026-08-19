@@ -378,8 +378,12 @@ export default function HomePage() {
                       <h3 className="font-bold text-sm text-gray-900 dark:text-white truncate pr-1">
                         {item.name}
                       </h3>
-                      <div className="flex-shrink-0">
-                        <ExpiryBadge expiryDate={item.expiryDate} />
+                      <div className="flex-shrink-0 flex items-center space-x-1">
+                        <ExpiryBadge
+                          expiryDate={item.expiryDate}
+                          openedAt={item.openedAt}
+                          paoDays={item.paoDays}
+                        />
                       </div>
                     </div>
 
@@ -387,6 +391,17 @@ export default function HomePage() {
                       <span className="bg-gray-100 dark:bg-gray-800 px-1.5 py-0.5 rounded text-[10px] text-gray-600 dark:text-gray-300">
                         {item.categoryName || '未分类'}
                       </span>
+                      {item.paoDays && (
+                        <span
+                          className={`text-[9px] px-1 py-0.5 rounded font-medium ${
+                            item.openedAt
+                              ? 'bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300'
+                              : 'bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300'
+                          }`}
+                        >
+                          {item.openedAt ? '已开封' : '未开封'}
+                        </span>
+                      )}
                       <span className="truncate flex items-center">
                         <MapPin className="w-3 h-3 text-gray-400 mr-0.5 inline flex-shrink-0" />
                         {item.locationPath || item.locationName || '未定位置'}

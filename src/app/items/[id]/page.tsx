@@ -22,6 +22,7 @@ import {
   History,
   X,
   Check,
+  Sparkles,
 } from 'lucide-react';
 import { Item, StockLog } from '@/types';
 import ExpiryBadge from '@/components/ExpiryBadge';
@@ -34,6 +35,7 @@ export default function ItemDetailPage({ params }: { params: { id: string } }) {
   const [activePhotoIdx, setActivePhotoIdx] = useState(0);
   const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState(false);
+  const [openToggling, setOpenToggling] = useState(false);
 
   // Consume / Discard Modal State
   const [showModal, setShowModal] = useState(false);
@@ -77,6 +79,26 @@ export default function ItemDetailPage({ params }: { params: { id: string } }) {
   useEffect(() => {
     fetchItemData();
   }, [params.id]);
+
+  const handleToggleOpen = async () => {
+    if (!item) return;
+    setOpenToggling(true);
+    try {
+      const isNowOpened = !item.openedAt;
+      const res = await fetch(`/api/items/${item.id}/open`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ opened: isNowOpened }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || '操作失败');
+      await fetchItemData();
+    } catch (err: any) {
+      alert(err.message || '标记开封失败');
+    } finally {
+      setOpenToggling(false);
+    }
+  };
 
   const handleDeductOne = async () => {
     if (!item || item.quantity <= 0) return;
@@ -262,9 +284,9 @@ export default function ItemDetailPage({ params }: { params: { id: string } }) {
 
         <div className="p-4 space-y-3">
           <div className="flex items-start justify-between">
-            <div>
+            <div className="space-y-1">
               <h1 className="text-xl font-extrabold text-gray-900 dark:text-white">{item.name}</h1>
-              <div className="flex items-center space-x-2 text-xs text-gray-500 mt-1">
+              <div className="flex items-center space-x-2 text-xs text-gray-500">
                 <span className="bg-gray-100 dark:bg-gray-800 px-2 py-0.5 rounded-md font-medium text-gray-700 dark:text-gray-300">
                   {item.categoryName}
                 </span>
@@ -274,9 +296,35 @@ export default function ItemDetailPage({ params }: { params: { id: string } }) {
                   {item.locationPath || item.locationName}
                 </span>
               </div>
+
+              {/* PAO Status Tag in Hero */}
+              {item.paoDays && (
+                <div className="flex items-center space-x-2 pt-1 text-xs">
+                  <span
+                    className={`px-2 py-0.5 rounded-md font-bold text-[11px] ${
+                      item.openedAt
+                        ? 'bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300'
+                        : 'bg-blue-100 dark:bg-blue-950/60 text-blue-800 dark:text-blue-300'
+                    }`}
+                  >
+                    {item.openedAt ? `已开封 (${formatDate(item.openedAt)})` : '未开封 (密封)'}
+                  </span>
+                  <button
+                    disabled={openToggling}
+                    onClick={handleToggleOpen}
+                    className="text-xs text-emerald-600 dark:text-emerald-400 hover:underline font-semibold disabled:opacity-50"
+                  >
+                    {openToggling ? '处理中...' : item.openedAt ? '设为未开封' : '点击标记开封'}
+                  </button>
+                </div>
+              )}
             </div>
 
-            <ExpiryBadge expiryDate={item.expiryDate} />
+            <ExpiryBadge
+              expiryDate={item.expiryDate}
+              openedAt={item.openedAt}
+              paoDays={item.paoDays}
+            />
           </div>
 
           {/* Quantity & Fast Action Bar */}
@@ -495,10 +543,29 @@ export default function ItemDetailPage({ params }: { params: { id: string } }) {
         <h3 className="text-xs font-bold text-gray-400 uppercase tracking-wider">物品信息详情</h3>
 
         <div className="grid grid-cols-2 gap-3 text-xs">
+          {/* PAO Section if configured */}
+          {item.paoDays && (
+            <div className="space-y-1.5 p-3 rounded-2xl bg-amber-50/60 dark:bg-amber-950/20 col-span-2 border border-amber-200/60 dark:border-amber-900/50">
+              <div className="flex items-center justify-between text-xs">
+                <span className="text-amber-800 dark:text-amber-300 font-bold flex items-center">
+                  <Sparkles className="w-3.5 h-3.5 mr-1 text-amber-600" />
+                  开封后保质期 (PAO)
+                </span>
+                <span className="font-bold text-amber-900 dark:text-amber-200 font-mono">
+                  开封后 {item.paoDays} 天内有效
+                </span>
+              </div>
+              <div className="flex items-center justify-between text-[11px] text-gray-600 dark:text-gray-400 pt-1 border-t border-amber-200/40 dark:border-amber-900/30">
+                <span>当前状态: <strong>{item.openedAt ? `已开封 (${formatDate(item.openedAt)})` : '未开封'}</strong></span>
+                <span>动态实际截止: <strong className="text-amber-700 dark:text-amber-300 font-mono">{item.effectiveExpiryDate ? formatDate(item.effectiveExpiryDate) : '未设置'}</strong></span>
+              </div>
+            </div>
+          )}
+
           <div className="space-y-1 p-2.5 rounded-xl bg-gray-50 dark:bg-gray-800/40">
             <span className="text-gray-400 flex items-center">
               <Calendar className="w-3.5 h-3.5 mr-1" />
-              保质期至 / 过期日期
+              未开封原始保质期
             </span>
             <span className="font-bold text-gray-800 dark:text-gray-200">
               {item.expiryDate ? formatDate(item.expiryDate) : '未设置'}

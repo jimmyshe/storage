@@ -65,6 +65,8 @@ export async function POST(req: NextRequest) {
       images: Array.isArray(body.images) ? body.images : [],
       productionDate: body.productionDate || null,
       expiryDate: body.expiryDate || null,
+      paoDays: body.paoDays !== undefined && body.paoDays !== null && body.paoDays !== '' ? Number(body.paoDays) : null,
+      openedAt: body.openedAt || null,
       price: body.price !== undefined && body.price !== null && body.price !== '' ? Number(body.price) : null,
       notes: body.notes ? body.notes.trim() : null,
       userId: user.id,

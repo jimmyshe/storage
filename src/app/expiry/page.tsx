@@ -192,8 +192,14 @@ function ExpiryContent() {
                       </span>
                     </div>
                     <div className="mt-1.5 flex items-center space-x-2">
-                      <ExpiryBadge expiryDate={item.expiryDate} />
-                      <span className="text-[11px] text-gray-400">至 {item.expiryDate}</span>
+                      <ExpiryBadge
+                        expiryDate={item.expiryDate}
+                        openedAt={item.openedAt}
+                        paoDays={item.paoDays}
+                      />
+                      <span className="text-[11px] text-gray-400">
+                        实际截止: {item.effectiveExpiryDate || item.expiryDate}
+                      </span>
                     </div>
                   </div>
                 </div>

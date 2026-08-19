@@ -42,6 +42,9 @@ export interface Item {
   images: string[]; // URLs or file paths
   productionDate: string | null;
   expiryDate: string | null;
+  paoDays?: number | null; // Period after opening in days (e.g. 3, 30, 180)
+  openedAt?: string | null; // Date when item was opened (e.g. '2026-08-19')
+  effectiveExpiryDate?: string | null; // Min(expiryDate, openedAt + paoDays)
   price: number | null;
   notes: string | null;
   status: ItemStatus;

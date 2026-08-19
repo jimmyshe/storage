@@ -6,11 +6,13 @@ import { Clock, AlertTriangle, AlertCircle, CheckCircle2 } from 'lucide-react';
 
 interface Props {
   expiryDate: string | null | undefined;
+  openedAt?: string | null | undefined;
+  paoDays?: number | null | undefined;
   showIcon?: boolean;
 }
 
-export default function ExpiryBadge({ expiryDate, showIcon = true }: Props) {
-  const info = calculateExpiryStatus(expiryDate);
+export default function ExpiryBadge({ expiryDate, openedAt, paoDays, showIcon = true }: Props) {
+  const info = calculateExpiryStatus(expiryDate, openedAt, paoDays);
 
   if (info.status === 'none') {
     return null;

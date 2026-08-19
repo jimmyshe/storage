@@ -35,6 +35,10 @@ function InboundContent() {
   const [images, setImages] = useState<string[]>([]);
   const [productionDate, setProductionDate] = useState('');
   const [expiryDate, setExpiryDate] = useState('');
+  const [hasPao, setHasPao] = useState(false);
+  const [paoDays, setPaoDays] = useState<number | ''>('');
+  const [isOpened, setIsOpened] = useState(false);
+  const [openedAt, setOpenedAt] = useState<string>(dayjs().format('YYYY-MM-DD'));
   const [price, setPrice] = useState('');
   const [notes, setNotes] = useState('');
 
@@ -71,6 +75,10 @@ function InboundContent() {
           setImages(data.item.images);
         }
         if (data.item.price) setPrice(String(data.item.price));
+        if (data.item.paoDays) {
+          setHasPao(true);
+          setPaoDays(data.item.paoDays);
+        }
       }
     } catch (e) {
       console.error(e);
@@ -90,6 +98,10 @@ function InboundContent() {
         if (unit === '件' && data.item.unit) setUnit(data.item.unit);
         if (images.length === 0 && data.item.images && data.item.images.length > 0) {
           setImages(data.item.images);
+        }
+        if (data.item.paoDays && !hasPao) {
+          setHasPao(true);
+          setPaoDays(data.item.paoDays);
         }
       }
     } catch (e) {
@@ -144,6 +156,8 @@ function InboundContent() {
           images,
           productionDate: productionDate || null,
           expiryDate: expiryDate || null,
+          paoDays: hasPao && paoDays ? Number(paoDays) : null,
+          openedAt: hasPao && isOpened ? (openedAt || dayjs().format('YYYY-MM-DD')) : null,
           price: price ? Number(price) : null,
           notes: notes.trim() || null,
         }),
@@ -392,6 +406,114 @@ function InboundContent() {
                 </button>
               )}
             </div>
+          </div>
+
+          {/* Optional PAO: Period After Opening */}
+          <div className="pt-2.5 border-t border-gray-100 dark:border-gray-800">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center space-x-1.5">
+                <span className="text-xs font-bold text-gray-700 dark:text-gray-300">
+                  开封后保质期 (PAO)
+                </span>
+                <span className="text-[10px] text-gray-400">如鲜奶、眼药水、护肤品</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  if (hasPao) {
+                    setHasPao(false);
+                    setPaoDays('');
+                    setIsOpened(false);
+                  } else {
+                    setHasPao(true);
+                    if (!paoDays) setPaoDays(30);
+                  }
+                }}
+                className={`text-xs px-2.5 py-1 rounded-full font-semibold transition ${
+                  hasPao
+                    ? 'bg-emerald-600 text-white shadow-sm'
+                    : 'bg-gray-100 dark:bg-gray-800 text-gray-500 hover:text-gray-700 dark:hover:text-gray-300'
+                }`}
+              >
+                {hasPao ? '已开启' : '+ 开启'}
+              </button>
+            </div>
+
+            {hasPao && (
+              <div className="mt-3 space-y-3 p-3 rounded-2xl bg-gray-50 dark:bg-gray-800/40 border border-gray-100 dark:border-gray-800 animate-in fade-in">
+                <div>
+                  <label className="block text-[11px] font-semibold text-gray-600 dark:text-gray-400 mb-1">
+                    开封后有效天数
+                  </label>
+                  <div className="flex items-center space-x-2">
+                    <input
+                      type="number"
+                      min="1"
+                      placeholder="例如：30"
+                      value={paoDays}
+                      onChange={(e) => setPaoDays(e.target.value ? Number(e.target.value) : '')}
+                      className="flex-1 px-3 py-2 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-xs font-bold focus:outline-none focus:border-emerald-500"
+                    />
+                    <span className="text-xs text-gray-500 font-medium">天内有效</span>
+                  </div>
+
+                  {/* Quick PAO presets */}
+                  <div className="flex flex-wrap gap-1.5 mt-2">
+                    {[
+                      { label: '3天 (鲜奶/果汁)', val: 3 },
+                      { label: '7天', val: 7 },
+                      { label: '30天 (眼药水/酱料)', val: 30 },
+                      { label: '90天 (3个月)', val: 90 },
+                      { label: '180天 (半年护肤)', val: 180 },
+                      { label: '365天 (1年)', val: 365 },
+                    ].map((p) => (
+                      <button
+                        key={p.val}
+                        type="button"
+                        onClick={() => setPaoDays(p.val)}
+                        className={`text-[11px] px-2 py-0.5 rounded-lg transition ${
+                          paoDays === p.val
+                            ? 'bg-emerald-600 text-white font-medium shadow-sm'
+                            : 'bg-white dark:bg-gray-900 text-gray-600 dark:text-gray-300 border border-gray-200 dark:border-gray-700'
+                        }`}
+                      >
+                        {p.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Is currently opened? */}
+                <div className="pt-2 border-t border-gray-200 dark:border-gray-700/60 flex items-center justify-between">
+                  <div>
+                    <span className="text-xs font-semibold text-gray-700 dark:text-gray-300 block">
+                      入库时已开封
+                    </span>
+                    <span className="text-[10px] text-gray-400">勾选后将从开封日期开始倒计时</span>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={isOpened}
+                    onChange={(e) => setIsOpened(e.target.checked)}
+                    className="w-4 h-4 text-emerald-600 rounded border-gray-300 focus:ring-emerald-500"
+                  />
+                </div>
+
+                {isOpened && (
+                  <div className="animate-in fade-in">
+                    <label className="block text-[11px] font-semibold text-gray-600 dark:text-gray-400 mb-1">
+                      开封日期
+                    </label>
+                    <input
+                      type="date"
+                      value={openedAt}
+                      onChange={(e) => setOpenedAt(e.target.value)}
+                      className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-xs focus:outline-none focus:border-emerald-500"
+                    />
+                  </div>
+                )}
+              </div>
+            )}
           </div>
 
           <div className="grid grid-cols-2 gap-3 pt-2">

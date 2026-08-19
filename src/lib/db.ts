@@ -1,8 +1,9 @@
-import { DatabaseSync } from 'node:sqlite';
+﻿import { DatabaseSync } from 'node:sqlite';
 import path from 'path';
 import fs from 'fs';
 import { Item, StockLog, Category, Location, ItemStatus, StockLogType } from '@/types';
 import { getUserById } from './config';
+import { calculateEffectiveExpiry, calculateExpiryStatus, formatDate } from './utils';
 
 const DATA_DIR = path.join(process.cwd(), 'data');
 const DB_PATH = path.join(DATA_DIR, 'app.db');
@@ -45,7 +46,7 @@ function initDatabase(db: DatabaseSync) {
     CREATE TABLE IF NOT EXISTS categories (
       id TEXT PRIMARY KEY,
       name TEXT NOT NULL,
-      icon TEXT NOT NULL DEFAULT '📦',
+      icon TEXT NOT NULL DEFAULT '🏷️',
       color TEXT NOT NULL DEFAULT '#16a34a',
       sort_order INTEGER NOT NULL DEFAULT 0
     );
@@ -70,6 +71,8 @@ function initDatabase(db: DatabaseSync) {
       images TEXT NOT NULL DEFAULT '[]',
       production_date TEXT,
       expiry_date TEXT,
+      pao_days INTEGER,
+      opened_at TEXT,
       price REAL,
       notes TEXT,
       status TEXT NOT NULL DEFAULT 'ACTIVE',
@@ -102,6 +105,14 @@ function initDatabase(db: DatabaseSync) {
     CREATE INDEX IF NOT EXISTS idx_logs_item ON stock_logs(item_id);
     CREATE INDEX IF NOT EXISTS idx_logs_created ON stock_logs(created_at);
   `);
+
+  // Migration for PAO columns
+  try {
+    db.exec(`ALTER TABLE items ADD COLUMN pao_days INTEGER;`);
+  } catch {}
+  try {
+    db.exec(`ALTER TABLE items ADD COLUMN opened_at TEXT;`);
+  } catch {}
 
   // Migrate legacy 'OUTBOUND' logs to 'CONSUME'
   db.exec(`UPDATE stock_logs SET type = 'CONSUME' WHERE type = 'OUTBOUND';`);
@@ -172,31 +183,30 @@ export function getAllLocations(): Location[] {
   const db = getDb();
   const rows = db.prepare('SELECT * FROM locations ORDER BY sort_order ASC, name ASC').all() as any[];
   
-  // Build lookup
   const map = new Map<string, any>();
   rows.forEach((r) => map.set(r.id, { ...r, parentId: r.parent_id, sortOrder: r.sort_order }));
 
-  // Compute full paths
   function getPath(loc: any): string {
-    if (!loc.parentId) return loc.name;
-    const parent = map.get(loc.parentId);
-    if (!parent) return loc.name;
-    return `${getPath(parent)} / ${loc.name}`;
+    const segments: string[] = [loc.name];
+    let curr = loc;
+    while (curr.parentId && map.has(curr.parentId)) {
+      curr = map.get(curr.parentId);
+      segments.unshift(curr.name);
+    }
+    return segments.join(' / ');
   }
 
-  const result: Location[] = rows.map((r) => {
-    const item = map.get(r.id);
+  return rows.map((r) => {
+    const locObj = map.get(r.id);
     return {
-      id: item.id,
-      name: item.name,
-      parentId: item.parentId,
-      icon: item.icon,
-      sortOrder: item.sortOrder,
-      path: getPath(item),
+      id: r.id,
+      name: r.name,
+      parentId: r.parent_id,
+      icon: r.icon,
+      sortOrder: r.sort_order,
+      path: getPath(locObj),
     };
   });
-
-  return result;
 }
 
 export function getLocationTree(): Location[] {
@@ -206,11 +216,13 @@ export function getLocationTree(): Location[] {
 
   const roots: Location[] = [];
   all.forEach((l) => {
-    const current = map.get(l.id)!;
+    const node = map.get(l.id)!;
     if (l.parentId && map.has(l.parentId)) {
-      map.get(l.parentId)!.children?.push(current);
+      const parent = map.get(l.parentId)!;
+      parent.children = parent.children || [];
+      parent.children.push(node);
     } else {
-      roots.push(current);
+      roots.push(node);
     }
   });
 
@@ -220,16 +232,31 @@ export function getLocationTree(): Location[] {
 export function createLocation(data: { name: string; parentId?: string | null; icon?: string }): Location {
   const db = getDb();
   const id = 'loc_' + Date.now() + '_' + Math.random().toString(36).substring(2, 7);
-  const icon = data.icon || (data.parentId ? '📂' : '📍');
+  const icon = data.icon || '📍';
+  const parentId = data.parentId || null;
   db.prepare('INSERT INTO locations (id, name, parent_id, icon, sort_order) VALUES (?, ?, ?, ?, ?)')
-    .run(id, data.name.trim(), data.parentId || null, icon, Date.now());
+    .run(id, data.name.trim(), parentId, icon, Date.now());
+  const all = getAllLocations();
+  return all.find((l) => l.id === id)!;
+}
+
+export function updateLocation(id: string, data: { name?: string; parentId?: string | null; icon?: string }): Location {
+  const db = getDb();
+  if (data.name !== undefined) {
+    db.prepare('UPDATE locations SET name = ? WHERE id = ?').run(data.name.trim(), id);
+  }
+  if (data.parentId !== undefined) {
+    db.prepare('UPDATE locations SET parent_id = ? WHERE id = ?').run(data.parentId || null, id);
+  }
+  if (data.icon !== undefined) {
+    db.prepare('UPDATE locations SET icon = ? WHERE id = ?').run(data.icon, id);
+  }
   const all = getAllLocations();
   return all.find((l) => l.id === id)!;
 }
 
 export function deleteLocation(id: string): boolean {
   const db = getDb();
-  // Check if any items use this location
   const itemCheck = db.prepare('SELECT count(*) as count FROM items WHERE location_id = ?').get(id) as { count: number };
   if (itemCheck && itemCheck.count > 0) {
     throw new Error('该存放位置下仍有物品，无法直接删除');
@@ -272,6 +299,9 @@ export function mapItemRow(row: any, locationMap?: Map<string, string>): Item {
   }
 
   const creator = getUserById(row.created_by);
+  const paoDays = row.pao_days !== null && row.pao_days !== undefined ? Number(row.pao_days) : null;
+  const openedAt = row.opened_at || null;
+  const effectiveExpiryDate = calculateEffectiveExpiry(row.expiry_date, openedAt, paoDays);
 
   return {
     id: row.id,
@@ -289,6 +319,9 @@ export function mapItemRow(row: any, locationMap?: Map<string, string>): Item {
     images,
     productionDate: row.production_date || null,
     expiryDate: row.expiry_date || null,
+    paoDays,
+    openedAt,
+    effectiveExpiryDate,
     price: row.price !== null && row.price !== undefined ? Number(row.price) : null,
     notes: row.notes || null,
     status: row.status as ItemStatus,
@@ -356,24 +389,20 @@ export function getItems(filters?: {
     params.push(filters.status);
   }
 
-  if (filters?.expiryAlert && filters?.todayDate) {
-    const today = filters.todayDate;
-    if (filters.expiryAlert === 'expired') {
-      sql += ` AND i.expiry_date IS NOT NULL AND i.expiry_date < ? AND i.status != 'DEPLETED'`;
-      params.push(today);
-    } else if (filters.expiryAlert === 'critical') {
-      sql += ` AND i.expiry_date IS NOT NULL AND i.expiry_date >= ? AND date(i.expiry_date) <= date(?, '+7 days') AND i.status != 'DEPLETED'`;
-      params.push(today, today);
-    } else if (filters.expiryAlert === 'warning') {
-      sql += ` AND i.expiry_date IS NOT NULL AND i.expiry_date >= ? AND date(i.expiry_date) <= date(?, '+30 days') AND i.status != 'DEPLETED'`;
-      params.push(today, today);
-    }
-  }
-
   sql += ` ORDER BY i.updated_at DESC`;
 
   const rows = db.prepare(sql).all(...params) as any[];
-  return rows.map((r) => mapItemRow(r, locMap));
+  let items = rows.map((r) => mapItemRow(r, locMap));
+
+  if (filters?.expiryAlert) {
+    items = items.filter((item) => {
+      if (!item.effectiveExpiryDate || item.status === 'DEPLETED') return false;
+      const statusInfo = calculateExpiryStatus(item.expiryDate, item.openedAt, item.paoDays);
+      return statusInfo.status === filters.expiryAlert;
+    });
+  }
+
+  return items;
 }
 
 export function getItemById(id: string): Item | null {
@@ -432,6 +461,8 @@ export function createItem(data: {
   images?: string[];
   productionDate?: string | null;
   expiryDate?: string | null;
+  paoDays?: number | null;
+  openedAt?: string | null;
   price?: number | null;
   notes?: string | null;
   userId: string;
@@ -444,8 +475,8 @@ export function createItem(data: {
   const insertItem = db.prepare(`
     INSERT INTO items (
       id, name, barcode, category_id, location_id, quantity, unit, images,
-      production_date, expiry_date, price, notes, status, created_by, created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ACTIVE', ?, ?, ?)
+      production_date, expiry_date, pao_days, opened_at, price, notes, status, created_by, created_at, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ACTIVE', ?, ?, ?)
   `);
 
   const imagesJson = JSON.stringify(data.images || []);
@@ -462,6 +493,8 @@ export function createItem(data: {
       imagesJson,
       data.productionDate || null,
       data.expiryDate || null,
+      data.paoDays !== undefined ? data.paoDays : null,
+      data.openedAt || null,
       data.price ?? null,
       data.notes || null,
       data.userId,
@@ -502,6 +535,8 @@ export function updateItem(
     images: string[];
     productionDate: string | null;
     expiryDate: string | null;
+    paoDays: number | null;
+    openedAt: string | null;
     price: number | null;
     notes: string | null;
     status: ItemStatus;
@@ -523,6 +558,9 @@ export function updateItem(
     newStatus = 'ACTIVE';
   }
 
+  const newPaoDays = data.paoDays !== undefined ? data.paoDays : (current.paoDays ?? null);
+  const newOpenedAt = data.openedAt !== undefined ? data.openedAt : (current.openedAt ?? null);
+
   runTransaction(db, () => {
     db.prepare(`
       UPDATE items SET
@@ -535,6 +573,8 @@ export function updateItem(
         images = ?,
         production_date = ?,
         expiry_date = ?,
+        pao_days = ?,
+        opened_at = ?,
         price = ?,
         notes = ?,
         status = ?,
@@ -550,6 +590,8 @@ export function updateItem(
       data.images !== undefined ? JSON.stringify(data.images) : JSON.stringify(current.images),
       data.productionDate !== undefined ? data.productionDate : current.productionDate,
       data.expiryDate !== undefined ? data.expiryDate : current.expiryDate,
+      newPaoDays,
+      newOpenedAt,
       data.price !== undefined ? data.price : current.price,
       data.notes !== undefined ? data.notes : current.notes,
       newStatus,
@@ -557,6 +599,7 @@ export function updateItem(
       id
     );
 
+    // If quantity was explicitly changed, record ADJUST log
     if (data.quantity !== undefined && data.quantity !== current.quantity) {
       const diff = data.quantity - current.quantity;
       const logId = 'log_' + Date.now() + '_' + Math.random().toString(36).substring(2, 7);
@@ -570,23 +613,7 @@ export function updateItem(
         data.name || current.name,
         diff,
         newQuantity,
-        '信息编辑调整库存',
-        userId,
-        userName,
-        now
-      );
-    } else if (data.locationId !== undefined && data.locationId !== current.locationId) {
-      const logId = 'log_' + Date.now() + '_' + Math.random().toString(36).substring(2, 7);
-      db.prepare(`
-        INSERT INTO stock_logs (
-          id, item_id, item_name, type, change_quantity, remaining_quantity, reason, user_id, user_name, created_at
-        ) VALUES (?, ?, ?, 'TRANSFER', 0, ?, ?, ?, ?, ?)
-      `).run(
-        logId,
-        id,
-        data.name || current.name,
-        current.quantity,
-        '调整存放位置',
+        '手动编辑库存校准',
         userId,
         userName,
         now
@@ -595,6 +622,27 @@ export function updateItem(
   });
 
   return getItemById(id);
+}
+
+export function toggleItemOpened(
+  itemId: string,
+  opened: boolean,
+  customOpenedAt?: string | null
+): Item | null {
+  const current = getItemById(itemId);
+  if (!current) return null;
+  const db = getDb();
+  const now = new Date().toISOString();
+  const finalOpenedAt = opened ? (customOpenedAt || formatDate(now)) : null;
+
+  db.prepare(`
+    UPDATE items SET
+      opened_at = ?,
+      updated_at = ?
+    WHERE id = ?
+  `).run(finalOpenedAt, now, itemId);
+
+  return getItemById(itemId);
 }
 
 export function performConsume(
@@ -619,14 +667,29 @@ export function performConsume(
   const finalUserName = userName || '管理员';
   const logId = 'log_' + Date.now() + '_' + Math.random().toString(36).substring(2, 7);
 
+  // Auto-open on first consumption if item has PAO sensitivity and is not yet opened
+  const shouldAutoOpen = current.paoDays && current.paoDays > 0 && !current.openedAt;
+  const todayStr = formatDate(now);
+
   runTransaction(db, () => {
-    db.prepare(`
-      UPDATE items SET
-        quantity = ?,
-        status = ?,
-        updated_at = ?
-      WHERE id = ?
-    `).run(remaining, newStatus, now, itemId);
+    if (shouldAutoOpen) {
+      db.prepare(`
+        UPDATE items SET
+          quantity = ?,
+          status = ?,
+          opened_at = ?,
+          updated_at = ?
+        WHERE id = ?
+      `).run(remaining, newStatus, todayStr, now, itemId);
+    } else {
+      db.prepare(`
+        UPDATE items SET
+          quantity = ?,
+          status = ?,
+          updated_at = ?
+        WHERE id = ?
+      `).run(remaining, newStatus, now, itemId);
+    }
 
     db.prepare(`
       INSERT INTO stock_logs (
@@ -671,7 +734,6 @@ export function revokeStockLog(
   const now = new Date().toISOString();
 
   runTransaction(db, () => {
-    // 1. Restore item quantity & active status
     db.prepare(`
       UPDATE items SET
         quantity = ?,
@@ -680,7 +742,6 @@ export function revokeStockLog(
       WHERE id = ?
     `).run(restoredQuantity, now, itemId);
 
-    // 2. Delete the erroneous stock log (Option B: physical cleanup)
     db.prepare('DELETE FROM stock_logs WHERE id = ?').run(logId);
   });
 
@@ -721,30 +782,21 @@ export function getStockLogs(limit = 100, itemId?: string): StockLog[] {
 
 export function getDashboardStats(todayDate: string) {
   const db = getDb();
+  const allItems = getItems();
+  const activeItems = allItems.filter((i) => i.status !== 'DEPLETED');
+  const depletedItems = allItems.filter((i) => i.status === 'DEPLETED').length;
 
-  const totalItems = (db.prepare("SELECT count(*) as count FROM items WHERE status != 'DEPLETED'").get() as any)?.count || 0;
-  const depletedItems = (db.prepare("SELECT count(*) as count FROM items WHERE status = 'DEPLETED'").get() as any)?.count || 0;
-  
-  const expiredCount = (db.prepare(`
-    SELECT count(*) as count FROM items 
-    WHERE expiry_date IS NOT NULL AND expiry_date < ? AND status != 'DEPLETED'
-  `).get(todayDate) as any)?.count || 0;
+  let expiredCount = 0;
+  let criticalCount = 0;
+  let warningCount = 0;
 
-  const criticalCount = (db.prepare(`
-    SELECT count(*) as count FROM items 
-    WHERE expiry_date IS NOT NULL 
-      AND expiry_date >= ? 
-      AND date(expiry_date) <= date(?, '+7 days') 
-      AND status != 'DEPLETED'
-  `).get(todayDate, todayDate) as any)?.count || 0;
-
-  const warningCount = (db.prepare(`
-    SELECT count(*) as count FROM items 
-    WHERE expiry_date IS NOT NULL 
-      AND date(expiry_date) > date(?, '+7 days')
-      AND date(expiry_date) <= date(?, '+30 days') 
-      AND status != 'DEPLETED'
-  `).get(todayDate, todayDate) as any)?.count || 0;
+  activeItems.forEach((item) => {
+    if (!item.effectiveExpiryDate) return;
+    const statusInfo = calculateExpiryStatus(item.expiryDate, item.openedAt, item.paoDays);
+    if (statusInfo.status === 'expired') expiredCount++;
+    else if (statusInfo.status === 'critical') criticalCount++;
+    else if (statusInfo.status === 'warning') warningCount++;
+  });
 
   const monthStart = todayDate.substring(0, 7) + '-01';
   const monthlyConsumption = (db.prepare(`
@@ -753,7 +805,7 @@ export function getDashboardStats(todayDate: string) {
   `).get(monthStart) as any)?.count || 0;
 
   return {
-    totalItems,
+    totalItems: activeItems.length,
     depletedItems,
     expiredCount,
     criticalCount,

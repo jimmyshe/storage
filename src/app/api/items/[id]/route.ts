@@ -36,6 +36,8 @@ export async function PUT(
         images: body.images,
         productionDate: body.productionDate,
         expiryDate: body.expiryDate,
+        paoDays: body.paoDays !== undefined ? (body.paoDays !== null && body.paoDays !== '' ? Number(body.paoDays) : null) : undefined,
+        openedAt: body.openedAt !== undefined ? body.openedAt : undefined,
         price: body.price !== undefined && body.price !== null && body.price !== '' ? Number(body.price) : null,
         notes: body.notes,
         status: body.status,
