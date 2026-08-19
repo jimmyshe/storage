@@ -57,7 +57,6 @@ export async function POST(req: NextRequest) {
 
     const newItem = createItem({
       name: body.name.trim(),
-      barcode: body.barcode ? body.barcode.trim() : null,
       categoryId: body.categoryId,
       locationId: body.locationId,
       quantity,

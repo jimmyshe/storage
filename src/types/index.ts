@@ -49,7 +49,6 @@ export type ItemStatus = 'ACTIVE' | 'DEPLETED' | 'EXPIRED';
 export interface Item {
   id: string;
   name: string;
-  barcode: string | null;
   categoryId: string;
   categoryName?: string;
   categoryIcon?: string;

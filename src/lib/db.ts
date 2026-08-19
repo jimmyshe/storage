@@ -63,7 +63,6 @@ function initDatabase(db: DatabaseSync) {
     CREATE TABLE IF NOT EXISTS items (
       id TEXT PRIMARY KEY,
       name TEXT NOT NULL,
-      barcode TEXT,
       category_id TEXT NOT NULL,
       location_id TEXT NOT NULL,
       quantity REAL NOT NULL DEFAULT 1,
@@ -83,7 +82,6 @@ function initDatabase(db: DatabaseSync) {
       FOREIGN KEY (location_id) REFERENCES locations(id)
     );
 
-    CREATE INDEX IF NOT EXISTS idx_items_barcode ON items(barcode);
     CREATE INDEX IF NOT EXISTS idx_items_category ON items(category_id);
     CREATE INDEX IF NOT EXISTS idx_items_location ON items(location_id);
     CREATE INDEX IF NOT EXISTS idx_items_expiry ON items(expiry_date);
@@ -314,7 +312,6 @@ export function mapItemRow(row: any, locationMap?: Map<string, string>): Item {
   return {
     id: row.id,
     name: row.name,
-    barcode: row.barcode || null,
     categoryId: row.category_id,
     categoryName: row.category_name,
     categoryIcon: row.category_icon,
@@ -388,8 +385,8 @@ export function getItems(filters?: {
 
   if (filters?.search) {
     const q = `%${filters.search.trim()}%`;
-    sql += ` AND (i.name LIKE ? OR i.barcode LIKE ? OR i.notes LIKE ?)`;
-    params.push(q, q, q);
+    sql += ` AND (i.name LIKE ? OR i.notes LIKE ?)`;
+    params.push(q, q);
   }
 
   if (filters?.status) {
@@ -437,7 +434,6 @@ export function getItemById(id: string): Item | null {
 
 export function createItem(data: {
   name: string;
-  barcode?: string | null;
   categoryId: string;
   locationId: string;
   quantity: number;
@@ -458,9 +454,9 @@ export function createItem(data: {
 
   const insertItem = db.prepare(`
     INSERT INTO items (
-      id, name, barcode, category_id, location_id, quantity, unit, images,
+      id, name, category_id, location_id, quantity, unit, images,
       production_date, expiry_date, pao_days, opened_at, price, notes, status, created_by, created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ACTIVE', ?, ?, ?)
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ACTIVE', ?, ?, ?)
   `);
 
   const imagesJson = JSON.stringify(data.images || []);
@@ -469,7 +465,6 @@ export function createItem(data: {
     insertItem.run(
       id,
       data.name.trim(),
-      data.barcode ? data.barcode.trim() : null,
       data.categoryId,
       data.locationId,
       data.quantity,
@@ -511,7 +506,6 @@ export function updateItem(
   id: string,
   data: Partial<{
     name: string;
-    barcode: string | null;
     categoryId: string;
     locationId: string;
     quantity: number;
@@ -549,7 +543,6 @@ export function updateItem(
     db.prepare(`
       UPDATE items SET
         name = ?,
-        barcode = ?,
         category_id = ?,
         location_id = ?,
         quantity = ?,
@@ -566,7 +559,6 @@ export function updateItem(
       WHERE id = ?
     `).run(
       data.name !== undefined ? data.name.trim() : current.name,
-      data.barcode !== undefined ? (data.barcode ? data.barcode.trim() : null) : current.barcode,
       data.categoryId !== undefined ? data.categoryId : current.categoryId,
       data.locationId !== undefined ? data.locationId : current.locationId,
       newQuantity,

@@ -28,7 +28,6 @@ export async function PUT(
       params.id,
       {
         name: body.name,
-        barcode: body.barcode,
         categoryId: body.categoryId,
         locationId: body.locationId,
         quantity: body.quantity !== undefined ? Number(body.quantity) : undefined,

@@ -1,11 +1,10 @@
-const CACHE_NAME = 'home-inventory-v2';
+const CACHE_NAME = 'home-inventory-v3';
 const STATIC_ASSETS = [
-  '/',
   '/manifest.json',
   '/favicon.ico',
   '/icons/icon-192x192.png',
   '/icons/icon-512x512.png',
-  '/icons/apple-touch-icon.png'
+  '/icons/apple-touch-icon.png',
 ];
 
 self.addEventListener('install', (event) => {
@@ -33,7 +32,7 @@ self.addEventListener('activate', (event) => {
 });
 
 self.addEventListener('fetch', (event) => {
-  // Pass through non-GET and API/data requests directly to network
+  // Pass through non-GET and API / dynamic data requests directly to network
   if (
     event.request.method !== 'GET' ||
     event.request.url.includes('/api/') ||
@@ -42,9 +41,25 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
+  // Network-first with cache fallback
   event.respondWith(
-    fetch(event.request).catch(() => {
-      return caches.match(event.request);
-    })
+    fetch(event.request)
+      .then((response) => {
+        // Cache successful static icon/asset requests
+        if (
+          response &&
+          response.status === 200 &&
+          (event.request.url.includes('/icons/') || event.request.url.includes('/favicon.ico'))
+        ) {
+          const resClone = response.clone();
+          caches.open(CACHE_NAME).then((cache) => {
+            cache.put(event.request, resClone);
+          });
+        }
+        return response;
+      })
+      .catch(() => {
+        return caches.match(event.request);
+      })
   );
 });

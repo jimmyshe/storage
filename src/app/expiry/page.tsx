@@ -17,7 +17,6 @@ import {
 } from 'lucide-react';
 import { Item } from '@/types';
 import ExpiryBadge from '@/components/ExpiryBadge';
-import { calculateExpiryStatus } from '@/lib/utils';
 
 function ExpiryContent() {
   const router = useRouter();
@@ -44,16 +43,18 @@ function ExpiryContent() {
       const data = await res.json();
 
       let list: Item[] = data.items || [];
-      // Filter out items without expiry if viewing all
+      // Filter out items without any expiry information if viewing all
       if (activeTab === 'all') {
-        list = list.filter((i) => Boolean(i.expiryDate));
+        list = list.filter((i) => Boolean(i.effectiveExpiryDate || i.expiryDate));
       }
 
-      // Sort by expiry date ascending
+      // Sort by dynamic effective expiry date ascending
       list.sort((a, b) => {
-        if (!a.expiryDate) return 1;
-        if (!b.expiryDate) return -1;
-        return a.expiryDate.localeCompare(b.expiryDate);
+        const dateA = a.effectiveExpiryDate || a.expiryDate;
+        const dateB = b.effectiveExpiryDate || b.expiryDate;
+        if (!dateA) return 1;
+        if (!dateB) return -1;
+        return dateA.localeCompare(dateB);
       });
 
       setItems(list);
@@ -164,10 +165,8 @@ function ExpiryContent() {
         </div>
       ) : (
         <div className="space-y-3">
-          {items.map((item) => {
-            const expInfo = calculateExpiryStatus(item.expiryDate);
-            return (
-              <div
+          {items.map((item) => (
+            <div
                 key={item.id}
                 onClick={() => router.push(`/items/${item.id}`)}
                 className="bg-white dark:bg-gray-900 p-3.5 rounded-2xl border border-gray-200 dark:border-gray-800 shadow-sm flex items-center justify-between cursor-pointer hover:border-amber-400 transition"
@@ -221,8 +220,7 @@ function ExpiryContent() {
                   </button>
                 </div>
               </div>
-            );
-          })}
+            ))}
         </div>
       )}
     </div>
