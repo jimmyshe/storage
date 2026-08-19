@@ -1,0 +1,19 @@
+version: '3.8'
+
+services:
+  home-inventory:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: home-inventory
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      - NODE_ENV=production
+      - JWT_SECRET=home-inventory-family-secret-key-change-me
+    volumes:
+      # Persistent storage for SQLite database and uploaded photos
+      - ./data:/app/data
+      # Configuration file for family members
+      - ./config:/app/config

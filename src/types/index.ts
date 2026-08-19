@@ -1,0 +1,75 @@
+export interface User {
+  id: string;
+  username: string;
+  displayName: string;
+  pin?: string;
+  avatar: string;
+}
+
+export interface Category {
+  id: string;
+  name: string;
+  icon: string;
+  color: string;
+  sortOrder: number;
+}
+
+export interface Location {
+  id: string;
+  name: string;
+  parentId: string | null;
+  icon: string;
+  sortOrder: number;
+  path?: string; // e.g. "厨房 / 冰箱 / 冷冻室上层"
+  children?: Location[];
+}
+
+export type ItemStatus = 'ACTIVE' | 'DEPLETED' | 'EXPIRED';
+
+export interface Item {
+  id: string;
+  name: string;
+  barcode: string | null;
+  categoryId: string;
+  categoryName?: string;
+  categoryIcon?: string;
+  categoryColor?: string;
+  locationId: string;
+  locationName?: string;
+  locationPath?: string;
+  quantity: number;
+  unit: string;
+  images: string[]; // URLs or file paths
+  productionDate: string | null;
+  expiryDate: string | null;
+  price: number | null;
+  notes: string | null;
+  status: ItemStatus;
+  createdBy: string;
+  creatorName?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type StockLogType = 'INBOUND' | 'CONSUME' | 'DISCARD' | 'TRANSFER' | 'ADJUST';
+
+export interface StockLog {
+  id: string;
+  itemId: string;
+  itemName: string;
+  type: StockLogType;
+  changeQuantity: number;
+  remainingQuantity: number;
+  reason: string | null;
+  userId: string;
+  userName: string;
+  createdAt: string;
+}
+
+export interface ExpiryStatusInfo {
+  status: 'expired' | 'critical' | 'warning' | 'normal' | 'none';
+  daysRemaining: number | null;
+  label: string;
+  colorClass: string;
+  badgeClass: string;
+}
