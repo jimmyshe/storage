@@ -6,6 +6,26 @@ export interface User {
   avatar: string;
 }
 
+export interface PublicUser {
+  id: string;
+  username: string;
+  displayName: string;
+  avatar: string;
+  hasPin: boolean;
+}
+
+export interface HouseholdConfig {
+  householdPassword?: string;
+  users: User[];
+}
+
+export interface AuthStatusResponse {
+  gatePassed: boolean;
+  users?: PublicUser[];
+  currentUser?: User | null;
+}
+
+
 export interface Category {
   id: string;
   name: string;

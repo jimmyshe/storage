@@ -104,7 +104,15 @@ function initDatabase(db: DatabaseSync) {
 
     CREATE INDEX IF NOT EXISTS idx_logs_item ON stock_logs(item_id);
     CREATE INDEX IF NOT EXISTS idx_logs_created ON stock_logs(created_at);
+
+    CREATE TABLE IF NOT EXISTS auth_rate_limits (
+      key TEXT PRIMARY KEY,
+      fail_count INTEGER NOT NULL DEFAULT 0,
+      locked_until TEXT,
+      updated_at TEXT NOT NULL
+    );
   `);
+
 
   // Migration for PAO columns
   try {

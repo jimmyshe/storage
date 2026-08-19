@@ -3,7 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter, usePathname } from 'next/navigation';
-import { Package, User as UserIcon, RefreshCw, LogOut, ShieldAlert, History } from 'lucide-react';
+import { Package, User as UserIcon, History } from 'lucide-react';
 import { User } from '@/types';
 import UserSelectorModal from './UserSelectorModal';
 
@@ -15,9 +15,17 @@ export default function Navbar() {
   const [loading, setLoading] = useState(true);
 
   const fetchAuth = async () => {
+    if (pathname === '/login') {
+      setLoading(false);
+      return;
+    }
     try {
       const res = await fetch('/api/auth');
       const data = await res.json();
+      if (!data.gatePassed) {
+        router.replace('/login');
+        return;
+      }
       setCurrentUser(data.currentUser);
       if (!data.currentUser && pathname !== '/login') {
         setShowUserModal(true);
@@ -33,11 +41,8 @@ export default function Navbar() {
     fetchAuth();
   }, [pathname]);
 
-  const handleLogout = async () => {
-    await fetch('/api/auth', { method: 'DELETE' });
-    setCurrentUser(null);
-    setShowUserModal(true);
-  };
+  // Don't render full navbar action if on /login
+  const isLoginPage = pathname === '/login';
 
   return (
     <>
@@ -50,44 +55,51 @@ export default function Navbar() {
             <span className="text-lg tracking-tight">家庭物品管家</span>
           </Link>
 
-          <div className="flex items-center space-x-2">
-            <Link
-              href="/logs"
-              className="p-2 text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 rounded-lg text-sm flex items-center transition"
-              title="出入库流水日志"
-            >
-              <History className="w-4 h-4" />
-            </Link>
+          {!isLoginPage && (
+            <div className="flex items-center space-x-2">
+              <Link
+                href="/logs"
+                className="p-2 text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 rounded-lg text-sm flex items-center transition"
+                title="出入库流水日志"
+              >
+                <History className="w-4 h-4" />
+              </Link>
 
-            {currentUser ? (
-              <button
-                onClick={() => setShowUserModal(true)}
-                className="flex items-center space-x-1.5 px-2.5 py-1.5 rounded-full bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300 text-xs font-medium hover:bg-emerald-100 transition shadow-sm"
-              >
-                <span className="text-base leading-none">{currentUser.avatar || '👤'}</span>
-                <span className="max-w-[70px] truncate">{currentUser.displayName}</span>
-              </button>
-            ) : (
-              <button
-                onClick={() => setShowUserModal(true)}
-                className="flex items-center space-x-1 px-3 py-1.5 rounded-full bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-300 text-xs font-medium hover:bg-gray-200"
-              >
-                <UserIcon className="w-3.5 h-3.5" />
-                <span>选择成员</span>
-              </button>
-            )}
-          </div>
+              {currentUser ? (
+                <button
+                  onClick={() => setShowUserModal(true)}
+                  className="flex items-center space-x-1.5 px-2.5 py-1.5 rounded-full bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300 text-xs font-medium hover:bg-emerald-100 transition shadow-sm"
+                  title="点击切换成员或退出门禁"
+                >
+                  <span className="text-base leading-none">{currentUser.avatar || '👤'}</span>
+                  <span className="max-w-[70px] truncate">{currentUser.displayName}</span>
+                </button>
+              ) : (
+                <button
+                  onClick={() => setShowUserModal(true)}
+                  className="flex items-center space-x-1 px-3 py-1.5 rounded-full bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-300 text-xs font-medium hover:bg-gray-200"
+                >
+                  <UserIcon className="w-3.5 h-3.5" />
+                  <span>选择成员</span>
+                </button>
+              )}
+            </div>
+          )}
         </div>
       </header>
 
-      {showUserModal && (
+      {showUserModal && !isLoginPage && (
         <UserSelectorModal
           currentUser={currentUser}
           onClose={() => setShowUserModal(false)}
           onSuccess={(user) => {
             setCurrentUser(user);
             setShowUserModal(false);
-            router.refresh();
+            if (typeof window !== 'undefined') {
+              window.location.reload();
+            } else {
+              router.refresh();
+            }
           }}
         />
       )}

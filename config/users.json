@@ -1,16 +1,20 @@
-[
-  {
-    "id": "dad",
-    "username": "dad",
-    "displayName": "爸爸",
-    "pin": "3093",
-    "avatar": "👨"
-  },
-  {
-    "id": "mom",
-    "username": "mom",
-    "displayName": "妈妈",
-    "pin": "8456",
-    "avatar": "👩"
-  }
-]
+{
+  "householdPassword": "family-secret",
+  "users": [
+    {
+      "id": "dad",
+      "username": "dad",
+      "displayName": "Jimmy",
+      "pin": "3093",
+      "avatar": "👨"
+    },
+    {
+      "id": "mom",
+      "username": "mom",
+      "displayName": "Daisy",
+      "pin": "8456",
+      "avatar": "👩"
+    }
+  ]
+}
+
