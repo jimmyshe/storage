@@ -23,9 +23,5 @@
       "binding": "BUCKET",
       "bucket_name": "home-inventory-images"
     }
-  ],
-  "vars": {
-    "HOUSEHOLD_PASSWORD": "family-secret",
-    "JWT_SECRET": "home-inventory-family-secret-key-2026"
-  }
+  ]
 }
