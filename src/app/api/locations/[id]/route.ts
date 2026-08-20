@@ -7,12 +7,12 @@ export async function DELETE(
   { params }: { params: { id: string } }
 ) {
   try {
-    const user = await getCurrentUser();
+    const user = await getCurrentUser(req);
     if (!user) {
       return NextResponse.json({ error: '未登录' }, { status: 401 });
     }
 
-    deleteLocation(params.id);
+    await deleteLocation(params.id);
     return NextResponse.json({ success: true });
   } catch (error: any) {
     return NextResponse.json({ error: error.message || '删除位置失败' }, { status: 400 });

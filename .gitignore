@@ -6,9 +6,11 @@
 # Testing
 /coverage
 
-# Next.js
+# Next.js & Cloudflare Workers
 /.next/
 /out/
+/.open-next/
+/.wrangler/
 
 # Production
 /build
@@ -17,8 +19,9 @@
 .DS_Store
 *.pem
 
-# Local env files
+# Local env & secret files
 .env*.local
+.dev.vars
 
 # Vercel
 .vercel

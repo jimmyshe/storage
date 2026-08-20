@@ -4,12 +4,12 @@ import { getCurrentUser } from '@/lib/auth';
 
 export async function POST(req: NextRequest) {
   try {
-    const user = await getCurrentUser();
+    const user = await getCurrentUser(req);
     if (!user) {
       return NextResponse.json({ error: '未登录' }, { status: 401 });
     }
 
-    const body = await req.json();
+    const body = (await req.json()) as any;
     const { itemId, quantity, type, reason } = body;
 
     if (!itemId) {
@@ -22,7 +22,7 @@ export async function POST(req: NextRequest) {
     }
 
     const consumeType = type === 'DISCARD' ? 'DISCARD' : 'CONSUME';
-    const result = performConsume(
+    const result = await performConsume(
       itemId,
       deductQty,
       consumeType,

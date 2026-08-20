@@ -1,0 +1,4 @@
+# Cloudflare Workers 本地环境变量示例 (.dev.vars.example)
+HOUSEHOLD_PASSWORD=family-secret
+JWT_SECRET=home-inventory-family-secret-key-2026
+COOKIE_SECURE=false

@@ -1,0 +1,31 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "home-inventory",
+  "main": ".open-next/worker.js",
+  "compatibility_date": "2024-09-23",
+  "compatibility_flags": [
+    "nodejs_compat"
+  ],
+  "assets": {
+    "directory": ".open-next/assets",
+    "binding": "ASSETS"
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "home-inventory-db",
+      "database_id": "d6c7f31e-ddda-4b2a-bd32-91b4c367851c",
+      "migrations_dir": "drizzle/migrations"
+    }
+  ],
+  "r2_buckets": [
+    {
+      "binding": "BUCKET",
+      "bucket_name": "home-inventory-images"
+    }
+  ],
+  "vars": {
+    "HOUSEHOLD_PASSWORD": "family-secret",
+    "JWT_SECRET": "home-inventory-family-secret-key-2026"
+  }
+}

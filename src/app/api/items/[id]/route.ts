@@ -6,7 +6,7 @@ export async function GET(
   req: NextRequest,
   { params }: { params: { id: string } }
 ) {
-  const item = getItemById(params.id);
+  const item = await getItemById(params.id);
   if (!item) {
     return NextResponse.json({ error: '物品不存在' }, { status: 404 });
   }
@@ -18,13 +18,13 @@ export async function PUT(
   { params }: { params: { id: string } }
 ) {
   try {
-    const user = await getCurrentUser();
+    const user = await getCurrentUser(req);
     if (!user) {
       return NextResponse.json({ error: '未登录' }, { status: 401 });
     }
 
-    const body = await req.json();
-    const updated = updateItem(
+    const body = (await req.json()) as any;
+    const updated = await updateItem(
       params.id,
       {
         name: body.name,
@@ -60,12 +60,12 @@ export async function DELETE(
   { params }: { params: { id: string } }
 ) {
   try {
-    const user = await getCurrentUser();
+    const user = await getCurrentUser(req);
     if (!user) {
       return NextResponse.json({ error: '未登录' }, { status: 401 });
     }
 
-    deleteItem(params.id);
+    await deleteItem(params.id);
     return NextResponse.json({ success: true });
   } catch (error: any) {
     return NextResponse.json({ error: error.message || '删除物品失败' }, { status: 500 });

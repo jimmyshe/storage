@@ -14,7 +14,7 @@ export async function GET(req: NextRequest) {
 
   const today = dayjs().format('YYYY-MM-DD');
 
-  const items = getItems({
+  const items = await getItems({
     categoryId,
     locationId,
     search,
@@ -25,7 +25,7 @@ export async function GET(req: NextRequest) {
 
   let stats = null;
   if (includeStats) {
-    stats = getDashboardStats(today);
+    stats = await getDashboardStats(today);
   }
 
   return NextResponse.json({ items, stats });
@@ -33,12 +33,12 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
-    const user = await getCurrentUser();
+    const user = await getCurrentUser(req);
     if (!user) {
       return NextResponse.json({ error: '未登录，请先选择家庭成员' }, { status: 401 });
     }
 
-    const body = await req.json();
+    const body = (await req.json()) as any;
 
     if (!body.name || !body.name.trim()) {
       return NextResponse.json({ error: '物品名称不能为空' }, { status: 400 });
@@ -55,7 +55,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: '入库数量必须大于 0' }, { status: 400 });
     }
 
-    const newItem = createItem({
+    const newItem = await createItem({
       name: body.name.trim(),
       categoryId: body.categoryId,
       locationId: body.locationId,

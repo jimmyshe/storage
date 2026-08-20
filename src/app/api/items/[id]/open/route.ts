@@ -1,5 +1,5 @@
-﻿import { NextRequest, NextResponse } from 'next/server';
-import { toggleItemOpened, getItemById } from '@/lib/db';
+import { NextRequest, NextResponse } from 'next/server';
+import { toggleItemOpened } from '@/lib/db';
 import { getCurrentUser } from '@/lib/auth';
 
 export async function POST(
@@ -7,16 +7,16 @@ export async function POST(
   { params }: { params: { id: string } }
 ) {
   try {
-    const user = await getCurrentUser();
+    const user = await getCurrentUser(req);
     if (!user) {
       return NextResponse.json({ error: '未登录' }, { status: 401 });
     }
 
-    const body = await req.json();
+    const body = (await req.json()) as any;
     const opened = Boolean(body.opened);
     const openedAt = body.openedAt || undefined;
 
-    const updated = toggleItemOpened(params.id, opened, openedAt);
+    const updated = await toggleItemOpened(params.id, opened, openedAt);
     if (!updated) {
       return NextResponse.json({ error: '物品不存在' }, { status: 404 });
     }

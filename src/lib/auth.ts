@@ -2,14 +2,14 @@ import { cookies } from 'next/headers';
 import { NextRequest } from 'next/server';
 import { SignJWT, jwtVerify } from 'jose';
 import { getUserById } from './config';
+import { getCfEnv } from './cf';
 import { User } from '@/types';
 
-const SECRET_KEY = process.env.JWT_SECRET || 'home-inventory-family-secret-key-2026';
-if (process.env.NODE_ENV === 'production' && SECRET_KEY === 'home-inventory-family-secret-key-2026') {
-  console.warn('⚠️ [SECURITY WARNING] You are running in production with the default JWT_SECRET. Please configure a unique JWT_SECRET environment variable.');
+export function getJwtSecret(): Uint8Array {
+  const env = getCfEnv();
+  const secret = env.JWT_SECRET || process.env.JWT_SECRET || 'home-inventory-family-secret-key-2026';
+  return new TextEncoder().encode(secret);
 }
-
-const encodedSecret = new TextEncoder().encode(SECRET_KEY);
 
 export const GATE_COOKIE_NAME = 'household_gate';
 export const MEMBER_COOKIE_NAME = 'family_session';
@@ -19,8 +19,9 @@ export const GATE_EXPIRY_SESSION = 24 * 60 * 60; // 1 day
 export const MEMBER_EXPIRY = 30 * 24 * 60 * 60; // 30 days
 
 export function isHttps(req?: NextRequest | Request): boolean {
-  if (process.env.COOKIE_SECURE === 'true') return true;
-  if (process.env.COOKIE_SECURE === 'false') return false;
+  const env = getCfEnv();
+  if (env.COOKIE_SECURE === 'true' || process.env.COOKIE_SECURE === 'true') return true;
+  if (env.COOKIE_SECURE === 'false' || process.env.COOKIE_SECURE === 'false') return false;
   if (req) {
     const proto = req.headers.get('x-forwarded-proto');
     if (proto) {
@@ -68,12 +69,12 @@ export async function createGateToken(rememberDevice = true): Promise<string> {
     .setProtectedHeader({ alg: 'HS256' })
     .setIssuedAt()
     .setExpirationTime(expiry)
-    .sign(encodedSecret);
+    .sign(getJwtSecret());
 }
 
 export async function verifyGateToken(token: string): Promise<boolean> {
   try {
-    const { payload } = await jwtVerify(token, encodedSecret);
+    const { payload } = await jwtVerify(token, getJwtSecret());
     return payload.role === 'household_member';
   } catch {
     return false;
@@ -122,14 +123,14 @@ export async function createSessionToken(user: User): Promise<string> {
     .setProtectedHeader({ alg: 'HS256' })
     .setIssuedAt()
     .setExpirationTime('30d')
-    .sign(encodedSecret);
+    .sign(getJwtSecret());
 }
 
 export async function verifySessionToken(token: string): Promise<User | null> {
   try {
-    const { payload } = await jwtVerify(token, encodedSecret);
+    const { payload } = await jwtVerify(token, getJwtSecret());
     const userId = payload.id as string;
-    const user = getUserById(userId);
+    const user = await getUserById(userId);
     if (user) return user;
     return {
       id: userId,

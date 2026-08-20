@@ -6,6 +6,6 @@ export async function GET(req: NextRequest) {
   const limit = searchParams.get('limit') ? Number(searchParams.get('limit')) : 100;
   const itemId = searchParams.get('itemId') || undefined;
 
-  const logs = getStockLogs(limit, itemId);
+  const logs = await getStockLogs(limit, itemId);
   return NextResponse.json({ logs });
 }

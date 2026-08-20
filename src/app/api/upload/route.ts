@@ -1,17 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
 import path from 'path';
-import fs from 'fs';
 import { getCurrentUser } from '@/lib/auth';
-
-const UPLOAD_DIR = path.join(process.cwd(), 'data', 'uploads');
-
-if (!fs.existsSync(UPLOAD_DIR)) {
-  fs.mkdirSync(UPLOAD_DIR, { recursive: true });
-}
+import { getCfEnv } from '@/lib/cf';
 
 export async function POST(req: NextRequest) {
   try {
-    const user = await getCurrentUser();
+    const user = await getCurrentUser(req);
     if (!user) {
       return NextResponse.json({ error: '未登录或登录已失效' }, { status: 401 });
     }
@@ -26,19 +20,33 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: '未选择任何图片' }, { status: 400 });
     }
 
+    const env = getCfEnv();
     const urls: string[] = [];
 
     for (const file of allFiles) {
       const bytes = await file.arrayBuffer();
-      const buffer = Buffer.from(bytes);
 
-      // Generate filename
+      // Generate clean unique filename
       const ext = path.extname(file.name) || '.jpg';
       const cleanExt = ext.startsWith('.') ? ext : `.${ext}`;
       const uniqueName = `img_${Date.now()}_${Math.random().toString(36).substring(2, 8)}${cleanExt}`;
-      const filePath = path.join(UPLOAD_DIR, uniqueName);
 
-      fs.writeFileSync(filePath, buffer);
+      let contentType = file.type || 'image/jpeg';
+      if (cleanExt.toLowerCase() === '.png') contentType = 'image/png';
+      else if (cleanExt.toLowerCase() === '.webp') contentType = 'image/webp';
+      else if (cleanExt.toLowerCase() === '.gif') contentType = 'image/gif';
+      else if (cleanExt.toLowerCase() === '.svg') contentType = 'image/svg+xml';
+
+      if (env.BUCKET && typeof env.BUCKET.put === 'function') {
+        await env.BUCKET.put(uniqueName, bytes, {
+          httpMetadata: {
+            contentType,
+          },
+        });
+      } else {
+        console.warn('R2 BUCKET binding not available, skipped saving to R2');
+      }
+
       urls.push(`/api/images/${uniqueName}`);
     }
 

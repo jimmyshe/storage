@@ -1,8 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import path from 'path';
-import fs from 'fs';
-
-const UPLOAD_DIR = path.join(process.cwd(), 'data', 'uploads');
+import { getCfEnv } from '@/lib/cf';
 
 export async function GET(
   req: NextRequest,
@@ -10,31 +8,40 @@ export async function GET(
 ) {
   try {
     const filename = params.filename;
-    // Security check against directory traversal
     const safeFilename = path.basename(filename);
-    const filePath = path.join(UPLOAD_DIR, safeFilename);
+    const env = getCfEnv();
 
-    if (!fs.existsSync(filePath)) {
+    if (!env.BUCKET || typeof env.BUCKET.get !== 'function') {
+      return new NextResponse('R2 Storage unavailable', { status: 503 });
+    }
+
+    const object = await env.BUCKET.get(safeFilename);
+    if (!object) {
       return new NextResponse('Image not found', { status: 404 });
     }
 
-    const fileBuffer = fs.readFileSync(filePath);
-    const ext = path.extname(safeFilename).toLowerCase();
+    const headers = new Headers();
+    if (object.httpMetadata?.contentType) {
+      headers.set('Content-Type', object.httpMetadata.contentType);
+    } else {
+      const ext = path.extname(safeFilename).toLowerCase();
+      let contentType = 'image/jpeg';
+      if (ext === '.png') contentType = 'image/png';
+      else if (ext === '.webp') contentType = 'image/webp';
+      else if (ext === '.gif') contentType = 'image/gif';
+      else if (ext === '.svg') contentType = 'image/svg+xml';
+      headers.set('Content-Type', contentType);
+    }
 
-    let contentType = 'image/jpeg';
-    if (ext === '.png') contentType = 'image/png';
-    else if (ext === '.webp') contentType = 'image/webp';
-    else if (ext === '.gif') contentType = 'image/gif';
-    else if (ext === '.svg') contentType = 'image/svg+xml';
+    headers.set('etag', object.httpEtag);
+    headers.set('Cache-Control', 'public, max-age=31536000, immutable');
 
-    return new NextResponse(fileBuffer, {
+    return new NextResponse(object.body as unknown as BodyInit, {
       status: 200,
-      headers: {
-        'Content-Type': contentType,
-        'Cache-Control': 'public, max-age=31536000, immutable',
-      },
+      headers,
     });
   } catch (error) {
+    console.error('Failed to serve image from R2:', error);
     return new NextResponse('Internal Error', { status: 500 });
   }
 }

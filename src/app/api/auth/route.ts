@@ -23,7 +23,8 @@ export async function GET(req: NextRequest) {
     });
   }
 
-  const users = getUsers().map((u) => ({
+  const rawUsers = await getUsers();
+  const users = rawUsers.map((u) => ({
     id: u.id,
     username: u.username,
     displayName: u.displayName,
@@ -51,7 +52,7 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   try {
     const ip = getClientIp(req);
-    const body = await req.json();
+    const body = (await req.json()) as any;
     const { action, householdPassword, rememberDevice, userId, pin } = body;
 
     // ----------------- Scenario 1: Household Gate Verification -----------------
@@ -59,8 +60,8 @@ export async function POST(req: NextRequest) {
       const ipKey = `ip:${ip}:gate`;
       const globalKey = 'gate:global';
 
-      const ipLimit = checkRateLimit(ipKey, 5);
-      const globalLimit = checkRateLimit(globalKey, 20);
+      const ipLimit = await checkRateLimit(ipKey, 5);
+      const globalLimit = await checkRateLimit(globalKey, 20);
 
       if (!ipLimit.allowed || !globalLimit.allowed) {
         const retryAfter = ipLimit.retryAfterSeconds || globalLimit.retryAfterSeconds || 900;
@@ -78,8 +79,8 @@ export async function POST(req: NextRequest) {
 
       const isValid = verifyHouseholdPassword(householdPassword || '');
       if (!isValid) {
-        const result = recordFailedAttempt(ipKey, 5, 15);
-        recordFailedAttempt(globalKey, 20, 15);
+        const result = await recordFailedAttempt(ipKey, 5, 15);
+        await recordFailedAttempt(globalKey, 20, 15);
 
         if (result.locked) {
           return NextResponse.json(
@@ -102,7 +103,7 @@ export async function POST(req: NextRequest) {
       }
 
       // Gate success! Reset rate limit and issue gate token
-      resetRateLimit(ipKey);
+      await resetRateLimit(ipKey);
       const remember = rememberDevice !== false;
       const gateToken = await createGateToken(remember);
 
@@ -134,8 +135,8 @@ export async function POST(req: NextRequest) {
       const userKey = `user:${userId}`;
       const ipKey = `ip:${ip}:member`;
 
-      const userLimit = checkRateLimit(userKey, 5);
-      const ipLimit = checkRateLimit(ipKey, 10);
+      const userLimit = await checkRateLimit(userKey, 5);
+      const ipLimit = await checkRateLimit(ipKey, 10);
 
       if (!userLimit.allowed || !ipLimit.allowed) {
         const retryAfter = userLimit.retryAfterSeconds || ipLimit.retryAfterSeconds || 900;
@@ -151,10 +152,10 @@ export async function POST(req: NextRequest) {
 
       await delayJitter(250, 400);
 
-      const verifiedUser = verifyUserPin(userId, pin || '');
+      const verifiedUser = await verifyUserPin(userId, pin || '');
       if (!verifiedUser) {
-        const result = recordFailedAttempt(userKey, 5, 15);
-        recordFailedAttempt(ipKey, 10, 15);
+        const result = await recordFailedAttempt(userKey, 5, 15);
+        await recordFailedAttempt(ipKey, 10, 15);
 
         if (result.locked) {
           return NextResponse.json(
@@ -177,8 +178,8 @@ export async function POST(req: NextRequest) {
       }
 
       // Member login success! Reset rate limit and issue session token
-      resetRateLimit(userKey);
-      resetRateLimit(ipKey);
+      await resetRateLimit(userKey);
+      await resetRateLimit(ipKey);
 
       const sessionToken = await createSessionToken(verifiedUser);
       const response = NextResponse.json({
@@ -204,8 +205,6 @@ export async function POST(req: NextRequest) {
 }
 
 // DELETE: Logout
-// If ?scope=all, clear both household_gate and family_session.
-// Otherwise, clear only family_session (switching active member).
 export async function DELETE(req: NextRequest) {
   const { searchParams } = new URL(req.url);
   const scope = searchParams.get('scope');

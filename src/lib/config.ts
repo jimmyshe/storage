@@ -1,55 +1,23 @@
-import fs from 'fs';
-import path from 'path';
-import { User, HouseholdConfig } from '@/types';
+import { getCfEnv } from './cf';
+import { User } from '@/types';
+import { getDb } from './db';
+import { users as usersTable } from '@/db/schema';
 
-const CONFIG_PATH = path.join(process.cwd(), 'config', 'users.json');
-
-const DEFAULT_CONFIG: HouseholdConfig = {
-  householdPassword: 'family-secret',
-  users: [
-    { id: 'dad', username: 'dad', displayName: '爸爸', pin: '1234', avatar: '👨' },
-    { id: 'mom', username: 'mom', displayName: '妈妈', pin: '1234', avatar: '👩' },
-    { id: 'kid', username: 'kid', displayName: '宝贝', pin: '1234', avatar: '🧒' },
-  ],
-};
-
-function readConfigFile(): HouseholdConfig {
-  try {
-    if (!fs.existsSync(CONFIG_PATH)) {
-      const configDir = path.dirname(CONFIG_PATH);
-      if (!fs.existsSync(configDir)) {
-        fs.mkdirSync(configDir, { recursive: true });
-      }
-      fs.writeFileSync(CONFIG_PATH, JSON.stringify(DEFAULT_CONFIG, null, 2), 'utf-8');
-      return DEFAULT_CONFIG;
-    }
-    const content = fs.readFileSync(CONFIG_PATH, 'utf-8');
-    const parsed = JSON.parse(content);
-    if (Array.isArray(parsed)) {
-      return {
-        householdPassword: 'family-secret',
-        users: parsed,
-      };
-    }
-    if (parsed && typeof parsed === 'object') {
-      return {
-        householdPassword: parsed.householdPassword || 'family-secret',
-        users: Array.isArray(parsed.users) ? parsed.users : DEFAULT_CONFIG.users,
-      };
-    }
-    return DEFAULT_CONFIG;
-  } catch (error) {
-    console.error('Failed to read users.json, using defaults:', error);
-    return DEFAULT_CONFIG;
-  }
-}
+export const DEFAULT_USERS: User[] = [
+  { id: 'dad', username: 'dad', displayName: '爸爸', pin: '1234', avatar: '👨' },
+  { id: 'mom', username: 'mom', displayName: '妈妈', pin: '1234', avatar: '👩' },
+  { id: 'kid', username: 'kid', displayName: '宝贝', pin: '1234', avatar: '🧒' },
+];
 
 export function getHouseholdPassword(): string {
+  const env = getCfEnv();
+  if (env.HOUSEHOLD_PASSWORD && env.HOUSEHOLD_PASSWORD.trim()) {
+    return env.HOUSEHOLD_PASSWORD.trim();
+  }
   if (process.env.HOUSEHOLD_PASSWORD && process.env.HOUSEHOLD_PASSWORD.trim()) {
     return process.env.HOUSEHOLD_PASSWORD.trim();
   }
-  const config = readConfigFile();
-  return config.householdPassword?.trim() || 'family-secret';
+  return 'family-secret';
 }
 
 export function verifyHouseholdPassword(password: string): boolean {
@@ -58,22 +26,39 @@ export function verifyHouseholdPassword(password: string): boolean {
   return password.trim() === expected;
 }
 
-export function getUsers(): User[] {
-  const config = readConfigFile();
-  return config.users;
+export async function getUsers(): Promise<User[]> {
+  try {
+    const db = getDb();
+    const rows = await db.select().from(usersTable).all();
+    if (rows && rows.length > 0) {
+      return rows.map((r) => ({
+        id: r.id,
+        username: r.username,
+        displayName: r.displayName,
+        pin: r.pin || undefined,
+        avatar: r.avatar,
+      }));
+    }
+  } catch (err) {
+    // Return default fallback when table is not initialized yet
+  }
+  return DEFAULT_USERS;
 }
 
-export function getUserById(id: string): User | null {
-  const users = getUsers();
-  return users.find((u) => u.id === id) || null;
+export async function getUserById(id: string): Promise<User | null> {
+  try {
+    const allUsers = await getUsers();
+    return allUsers.find((u) => u.id === id) || null;
+  } catch {
+    return null;
+  }
 }
 
-export function verifyUserPin(userId: string, pin: string): User | null {
-  const user = getUserById(userId);
+export async function verifyUserPin(userId: string, pin: string): Promise<User | null> {
+  const user = await getUserById(userId);
   if (!user) return null;
-  // If no PIN is configured on user, allow any login
+  // If no PIN is configured on user, allow direct login
   if (!user.pin || user.pin.trim() === '') return user;
   if (user.pin.trim() === pin.trim()) return user;
   return null;
 }
-
