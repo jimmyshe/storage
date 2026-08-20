@@ -29,10 +29,3 @@
 # TypeScript
 *.tsbuildinfo
 next-env.d.ts
-
-# App Runtime Data (keep local uploaded images & sqlite database gitignored)
-/data/*.db
-/data/*.db-wal
-/data/*.db-shm
-/data/uploads/*
-!/data/uploads/.gitkeep

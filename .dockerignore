@@ -1,7 +1,0 @@
-node_modules
-.next
-.git
-.gitignore
-data/*.db*
-data/uploads/*
-!data/uploads/.gitkeep
