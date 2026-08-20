@@ -1,5 +1,5 @@
 import { cookies } from 'next/headers';
-import { NextRequest } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
 import { SignJWT, jwtVerify } from 'jose';
 import { getUserById } from './config';
 import { getCfEnv } from './cf';
@@ -172,3 +172,98 @@ export function getSessionCookieOptions(req?: NextRequest | Request) {
     maxAge: MEMBER_EXPIRY,
   };
 }
+
+// ------------------- Deep Route Wrapper: Active Member Seam -------------------
+
+export class ApiError extends Error {
+  status: number;
+  constructor(message: string, status = 400) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+  }
+}
+
+export type MemberContext<TParams = any> = {
+  user: User;
+  params: TParams;
+};
+
+export type OptionalMemberContext<TParams = any> = {
+  user: User | null;
+  params: TParams;
+};
+
+export type MemberHandler<TParams = any> = (
+  req: NextRequest,
+  ctx: MemberContext<TParams>
+) => Promise<Response | NextResponse | Record<string, any> | void> | Response | NextResponse | Record<string, any> | void;
+
+export type OptionalMemberHandler<TParams = any> = (
+  req: NextRequest,
+  ctx: OptionalMemberContext<TParams>
+) => Promise<Response | NextResponse | Record<string, any> | void> | Response | NextResponse | Record<string, any> | void;
+
+/**
+ * Deep wrapper for API route handlers requiring an authenticated Active Member.
+ * Handles token verification, 401 interception, user injection, and uniform JSON error handling.
+ */
+export function withMember<TParams = any>(handler: MemberHandler<TParams>) {
+  return async (req: NextRequest, routeCtx?: { params: TParams }): Promise<NextResponse | Response> => {
+    try {
+      const user = await getCurrentUser(req);
+      if (!user) {
+        return NextResponse.json({ error: '未登录，请先选择家庭成员' }, { status: 401 });
+      }
+
+      const rawParams = routeCtx?.params ? await Promise.resolve(routeCtx.params) : {};
+      const params = rawParams as TParams;
+      const result = await handler(req, { user, params });
+
+      if (result instanceof Response || result instanceof NextResponse) {
+        return result;
+      }
+
+      return NextResponse.json(result ?? { success: true });
+    } catch (error: any) {
+      if (error instanceof ApiError) {
+        return NextResponse.json({ error: error.message }, { status: error.status });
+      }
+      console.error('API Route Error:', error);
+      return NextResponse.json(
+        { error: error?.message || '服务器内部错误' },
+        { status: typeof error?.status === 'number' ? error.status : 500 }
+      );
+    }
+  };
+}
+
+/**
+ * Deep wrapper for API route handlers with optional member context.
+ */
+export function withOptionalMember<TParams = any>(handler: OptionalMemberHandler<TParams>) {
+  return async (req: NextRequest, routeCtx?: { params: TParams }): Promise<NextResponse | Response> => {
+    try {
+      const user = await getCurrentUser(req);
+      const rawParams = routeCtx?.params ? await Promise.resolve(routeCtx.params) : {};
+      const params = rawParams as TParams;
+      const result = await handler(req, { user, params });
+
+      if (result instanceof Response || result instanceof NextResponse) {
+        return result;
+      }
+
+      return NextResponse.json(result ?? { success: true });
+    } catch (error: any) {
+      if (error instanceof ApiError) {
+        return NextResponse.json({ error: error.message }, { status: error.status });
+      }
+      console.error('API Route Error:', error);
+      return NextResponse.json(
+        { error: error?.message || '服务器内部错误' },
+        { status: typeof error?.status === 'number' ? error.status : 500 }
+      );
+    }
+  };
+}
+
