@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import path from 'path';
 import { getCfEnv } from '@/lib/cf';
+import { getCurrentUser } from '@/lib/auth';
 
 export async function GET(
   req: NextRequest,
@@ -45,3 +46,30 @@ export async function GET(
     return new NextResponse('Internal Error', { status: 500 });
   }
 }
+
+export async function DELETE(
+  req: NextRequest,
+  { params }: { params: { filename: string } }
+) {
+  try {
+    const user = await getCurrentUser(req);
+    if (!user) {
+      return NextResponse.json({ error: '未登录或登录已失效' }, { status: 401 });
+    }
+
+    const filename = params.filename;
+    const safeFilename = path.basename(filename);
+    const env = getCfEnv();
+
+    if (!env.BUCKET || typeof env.BUCKET.delete !== 'function') {
+      return NextResponse.json({ error: 'R2 Storage unavailable' }, { status: 503 });
+    }
+
+    await env.BUCKET.delete(safeFilename);
+    return NextResponse.json({ success: true });
+  } catch (error: any) {
+    console.error('Failed to delete image from R2:', error);
+    return NextResponse.json({ error: error.message || '删除图片失败' }, { status: 500 });
+  }
+}
+

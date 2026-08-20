@@ -4,7 +4,7 @@ import * as schema from '@/db/schema';
 import { Item, StockLog, Category, Location, ItemStatus, StockLogType } from '@/types';
 import { getUserById } from './config';
 import { calculateEffectiveExpiry, calculateExpiryStatus, formatDate } from './utils';
-import { getCfEnv } from './cf';
+import { getCfEnv, deleteR2Images } from './cf';
 
 export function getDb() {
   const env = getCfEnv();
@@ -430,6 +430,16 @@ export async function updateItem(
   const current = await getItemById(id);
   if (!current) return null;
 
+  // Clean up removed images from R2 if images array was updated
+  if (data.images !== undefined) {
+    const oldImages = current.images || [];
+    const newImages = data.images || [];
+    const removedImages = oldImages.filter((img) => !newImages.includes(img));
+    if (removedImages.length > 0) {
+      await deleteR2Images(removedImages);
+    }
+  }
+
   const db = getDb();
   const now = new Date().toISOString();
 
@@ -610,8 +620,17 @@ export async function revokeStockLog(
 }
 
 export async function deleteItem(id: string): Promise<boolean> {
+  const current = await getItemById(id);
+  if (!current) return false;
+
   const db = getDb();
   await db.delete(schema.items).where(eq(schema.items.id, id));
+
+  // Clean up associated images from R2 bucket
+  if (current.images && current.images.length > 0) {
+    await deleteR2Images(current.images);
+  }
+
   return true;
 }
 
