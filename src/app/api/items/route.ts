@@ -56,6 +56,7 @@ export async function POST(req: NextRequest) {
     }
 
     const newItem = await createItem({
+      id: body.id ? String(body.id).trim() : undefined,
       name: body.name.trim(),
       categoryId: body.categoryId,
       locationId: body.locationId,

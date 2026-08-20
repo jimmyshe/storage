@@ -1,4 +1,4 @@
-﻿'use client';
+'use client';
 
 import React, { useState, useEffect, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -14,15 +14,21 @@ import {
   Sparkles,
   Check,
   RotateCcw,
+  Loader2,
 } from 'lucide-react';
 import ImageUploader from '@/components/ImageUploader';
 import LocationSelector from '@/components/LocationSelector';
 import CategorySelector from '@/components/CategorySelector';
+import { fetchWithTimeout, generateClientEntityId } from '@/lib/utils';
 import dayjs from 'dayjs';
 
 function InboundContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
+
+  // Client-generated idempotent ID for this inbound session
+  const [clientItemId, setClientItemId] = useState(() => generateClientEntityId('item'));
+  const [isUploadingImages, setIsUploadingImages] = useState(false);
 
   const [name, setName] = useState('');
   const [categoryId, setCategoryId] = useState('');
@@ -83,6 +89,11 @@ function InboundContent() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
+    if (isUploadingImages) {
+      alert('照片仍在上传中，请稍候再提交');
+      return;
+    }
+
     if (!name.trim()) {
       alert('请填写物品名称');
       return;
@@ -102,10 +113,11 @@ function InboundContent() {
 
     setLoading(true);
     try {
-      const res = await fetch('/api/items', {
+      const res = await fetchWithTimeout('/api/items', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          id: clientItemId,
           name: name.trim(),
           categoryId,
           locationId,
@@ -119,6 +131,7 @@ function InboundContent() {
           price: price ? Number(price) : null,
           notes: notes.trim() || null,
         }),
+        timeoutMs: 15000,
       });
 
       const data = await res.json();
@@ -127,7 +140,7 @@ function InboundContent() {
       // Navigate to item details
       router.push(`/items/${data.item.id}`);
     } catch (err: any) {
-      alert(err.message || '入库保存失败');
+      alert(err.message || '入库保存失败，已保留表单内容，请检查网络后重试');
     } finally {
       setLoading(false);
     }
@@ -168,7 +181,12 @@ function InboundContent() {
         {/* Section 1: Photos */}
         <div className="bg-white dark:bg-gray-900 p-4 rounded-3xl border border-gray-200 dark:border-gray-800 space-y-2.5">
           <label className="block text-xs font-bold text-gray-700 dark:text-gray-300">物品实物照片</label>
-          <ImageUploader images={images} onChange={setImages} maxCount={4} />
+          <ImageUploader
+            images={images}
+            onChange={setImages}
+            maxCount={4}
+            onUploadingChange={setIsUploadingImages}
+          />
         </div>
 
         {/* Section 2: Basic Info */}
@@ -484,11 +502,25 @@ function InboundContent() {
         <div className="pt-2">
           <button
             type="submit"
-            disabled={loading}
+            disabled={loading || isUploadingImages}
             className="w-full py-3.5 rounded-2xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-bold text-base flex items-center justify-center space-x-2 shadow-lg shadow-emerald-600/30 active:scale-[0.98] transition"
           >
-            <Check className="w-5 h-5" />
-            <span>{loading ? '正在保存入库...' : '确认入库'}</span>
+            {isUploadingImages ? (
+              <>
+                <Loader2 className="w-5 h-5 animate-spin" />
+                <span>照片上传中，请稍候...</span>
+              </>
+            ) : loading ? (
+              <>
+                <Loader2 className="w-5 h-5 animate-spin" />
+                <span>正在保存入库...</span>
+              </>
+            ) : (
+              <>
+                <Check className="w-5 h-5" />
+                <span>确认入库</span>
+              </>
+            )}
           </button>
         </div>
       </form>

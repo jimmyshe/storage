@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { Item } from '@/types';
 import ExpiryBadge from '@/components/ExpiryBadge';
+import { fetchWithTimeout, generateClientEntityId } from '@/lib/utils';
 
 function ExpiryContent() {
   const router = useRouter();
@@ -73,7 +74,8 @@ function ExpiryContent() {
 
     setActionLoadingId(item.id);
     try {
-      const res = await fetch('/api/stock/consume', {
+      const logId = generateClientEntityId('log');
+      const res = await fetchWithTimeout('/api/stock/consume', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -81,7 +83,9 @@ function ExpiryContent() {
           quantity: item.quantity,
           type: 'DISCARD',
           reason: '过期清理丢弃',
+          logId,
         }),
+        timeoutMs: 15000,
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || '丢弃操作失败');

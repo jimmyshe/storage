@@ -348,6 +348,7 @@ export async function getItemById(id: string): Promise<Item | null> {
 }
 
 export async function createItem(data: {
+  id?: string;
   name: string;
   categoryId: string;
   locationId: string;
@@ -364,7 +365,14 @@ export async function createItem(data: {
   userName: string;
 }): Promise<Item> {
   const db = getDb();
-  const id = 'item_' + Date.now() + '_' + Math.random().toString(36).substring(2, 7);
+  const id = data.id || ('item_' + Date.now() + '_' + Math.random().toString(36).substring(2, 7));
+
+  // Check if item already exists with this id (idempotent retry from client)
+  const existing = await getItemById(id);
+  if (existing) {
+    return existing;
+  }
+
   const now = new Date().toISOString();
   const imagesJson = JSON.stringify(data.images || []);
   const logId = 'log_' + Date.now() + '_' + Math.random().toString(36).substring(2, 7);
@@ -582,13 +590,28 @@ export async function performConsume(
   type: 'CONSUME' | 'DISCARD' = 'CONSUME',
   reason?: string,
   userId?: string,
-  userName?: string
+  userName?: string,
+  logId?: string
 ): Promise<{ success: boolean; item?: Item; logId?: string; error?: string }> {
   const current = await getItemById(itemId);
   if (!current) return { success: false, error: '物品不存在' };
-  if (current.quantity <= 0) return { success: false, error: '该物品已无库存' };
 
   const db = getDb();
+  const finalLogId = logId || ('log_' + Date.now() + '_' + Math.random().toString(36).substring(2, 7));
+
+  // Check if logId already exists (idempotent retry)
+  const existingLogs = await db
+    .select()
+    .from(schema.stockLogs)
+    .where(eq(schema.stockLogs.id, finalLogId))
+    .all();
+
+  if (existingLogs.length > 0) {
+    return { success: true, item: current, logId: finalLogId };
+  }
+
+  if (current.quantity <= 0) return { success: false, error: '该物品已无库存' };
+
   const now = new Date().toISOString();
   const actualDeduct = Math.min(deductQuantity, current.quantity);
   const remaining = Math.max(0, current.quantity - actualDeduct);
@@ -596,7 +619,6 @@ export async function performConsume(
 
   const finalUserId = userId || 'user_admin';
   const finalUserName = userName || '管理员';
-  const logId = 'log_' + Date.now() + '_' + Math.random().toString(36).substring(2, 7);
 
   // Auto-open on first consumption if item has PAO sensitivity and is not yet opened
   const shouldAutoOpen = current.paoDays && current.paoDays > 0 && !current.openedAt;
@@ -614,7 +636,7 @@ export async function performConsume(
   await db.batch([
     db.update(schema.items).set(updateItemValues).where(eq(schema.items.id, itemId)),
     db.insert(schema.stockLogs).values({
-      id: logId,
+      id: finalLogId,
       itemId,
       itemName: current.name,
       type,
@@ -628,7 +650,7 @@ export async function performConsume(
   ]);
 
   const updatedItem = await getItemById(itemId);
-  return { success: true, item: updatedItem!, logId };
+  return { success: true, item: updatedItem!, logId: finalLogId };
 }
 
 export async function revokeStockLog(

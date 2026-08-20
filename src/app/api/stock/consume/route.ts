@@ -10,7 +10,7 @@ export async function POST(req: NextRequest) {
     }
 
     const body = (await req.json()) as any;
-    const { itemId, quantity, type, reason } = body;
+    const { itemId, quantity, type, reason, logId } = body;
 
     if (!itemId) {
       return NextResponse.json({ error: '请指定操作物品' }, { status: 400 });
@@ -28,7 +28,8 @@ export async function POST(req: NextRequest) {
       consumeType,
       reason || (consumeType === 'DISCARD' ? '过期或损坏丢弃' : '正常日常消耗'),
       user.id,
-      user.displayName
+      user.displayName,
+      logId ? String(logId).trim() : undefined
     );
 
     if (!result.success) {

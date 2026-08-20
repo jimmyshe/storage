@@ -22,6 +22,7 @@ import {
 } from 'lucide-react';
 import { Item, Category, Location } from '@/types';
 import ExpiryBadge from '@/components/ExpiryBadge';
+import { fetchWithTimeout, generateClientEntityId } from '@/lib/utils';
 
 export default function HomePage() {
   const router = useRouter();
@@ -89,7 +90,8 @@ export default function HomePage() {
 
     setActionLoadingId(item.id);
     try {
-      const res = await fetch('/api/stock/consume', {
+      const logId = generateClientEntityId('log');
+      const res = await fetchWithTimeout('/api/stock/consume', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -97,7 +99,9 @@ export default function HomePage() {
           quantity: 1,
           type: 'CONSUME',
           reason: '快捷消耗 1 件',
+          logId,
         }),
+        timeoutMs: 15000,
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || '消耗记录失败');
@@ -124,10 +128,11 @@ export default function HomePage() {
   const handleUndoConsume = async (logId: string) => {
     if (undoTimerRef.current) clearTimeout(undoTimerRef.current);
     try {
-      const res = await fetch('/api/stock/logs/revoke', {
+      const res = await fetchWithTimeout('/api/stock/logs/revoke', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ logId }),
+        timeoutMs: 15000,
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || '撤销失败');

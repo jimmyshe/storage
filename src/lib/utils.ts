@@ -159,3 +159,38 @@ export async function compressImage(file: File, maxDimension = 1200, quality = 0
     reader.onerror = (err) => reject(err);
   });
 }
+
+/**
+ * Generate a client-side unique identifier for idempotency (e.g. item_1710000000000_abc123)
+ */
+export function generateClientEntityId(prefix = 'item'): string {
+  return `${prefix}_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
+}
+
+/**
+ * Enhanced fetch with timeout support and friendly error messages for weak networks.
+ */
+export async function fetchWithTimeout(
+  url: string,
+  options: RequestInit & { timeoutMs?: number } = {}
+): Promise<Response> {
+  const { timeoutMs = 15000, ...fetchOptions } = options;
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+
+  try {
+    const response = await fetch(url, {
+      ...fetchOptions,
+      signal: fetchOptions.signal || controller.signal,
+    });
+    return response;
+  } catch (error: any) {
+    if (error.name === 'AbortError') {
+      throw new Error('网络请求超时（15秒未响应），请检查网络连接后重试');
+    }
+    throw error;
+  } finally {
+    clearTimeout(timeoutId);
+  }
+}
+

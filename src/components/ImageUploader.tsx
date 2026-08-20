@@ -8,9 +8,15 @@ interface Props {
   images: string[];
   onChange: (images: string[]) => void;
   maxCount?: number;
+  onUploadingChange?: (isUploading: boolean) => void;
 }
 
-export default function ImageUploader({ images = [], onChange, maxCount = 5 }: Props) {
+export default function ImageUploader({
+  images = [],
+  onChange,
+  maxCount = 5,
+  onUploadingChange,
+}: Props) {
   const [uploading, setUploading] = useState(false);
   const cameraInputRef = useRef<HTMLInputElement | null>(null);
   const albumInputRef = useRef<HTMLInputElement | null>(null);
@@ -19,6 +25,7 @@ export default function ImageUploader({ images = [], onChange, maxCount = 5 }: P
     if (!files || files.length === 0) return;
 
     setUploading(true);
+    onUploadingChange?.(true);
     try {
       const remainingSlots = maxCount - images.length;
       const filesToUpload = Array.from(files).slice(0, remainingSlots);
@@ -47,6 +54,7 @@ export default function ImageUploader({ images = [], onChange, maxCount = 5 }: P
       alert(err.message || '图片上传失败，请重试');
     } finally {
       setUploading(false);
+      onUploadingChange?.(false);
       if (cameraInputRef.current) cameraInputRef.current.value = '';
       if (albumInputRef.current) albumInputRef.current.value = '';
     }
