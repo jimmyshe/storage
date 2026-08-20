@@ -1,5 +1,4 @@
 import { NextRequest, NextResponse } from 'next/server';
-import path from 'path';
 import { getCurrentUser } from '@/lib/auth';
 import { getCfEnv } from '@/lib/cf';
 
@@ -27,8 +26,8 @@ export async function POST(req: NextRequest) {
       const bytes = await file.arrayBuffer();
 
       // Generate clean unique filename
-      const ext = path.extname(file.name) || '.jpg';
-      const cleanExt = ext.startsWith('.') ? ext : `.${ext}`;
+      const extMatch = (file.name || '').match(/\.([a-zA-Z0-9]+)$/);
+      const cleanExt = extMatch ? `.${extMatch[1].toLowerCase()}` : '.jpg';
       const uniqueName = `img_${Date.now()}_${Math.random().toString(36).substring(2, 8)}${cleanExt}`;
 
       let contentType = file.type || 'image/jpeg';

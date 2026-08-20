@@ -1,8 +1,6 @@
 import { getCloudflareContext } from '@opennextjs/cloudflare';
 import type { D1Database, R2Bucket } from '@cloudflare/workers-types';
 
-import path from 'path';
-
 export interface CloudflareEnv {
   DB: D1Database;
   BUCKET: R2Bucket;
@@ -33,11 +31,30 @@ export function getCfEnv(): CloudflareEnv {
 
 export function extractImageKey(imagePathOrUrl: string): string | null {
   if (!imagePathOrUrl || typeof imagePathOrUrl !== 'string') return null;
-  const clean = imagePathOrUrl.split('?')[0].split('#')[0];
-  const parts = clean.split('/');
-  const filename = parts[parts.length - 1];
-  if (!filename || filename.trim().length === 0) return null;
-  return path.basename(filename.trim());
+
+  try {
+    // Strip query string and hash
+    const clean = imagePathOrUrl.split('?')[0].split('#')[0].trim();
+    if (!clean) return null;
+
+    // Decode URI components safely
+    const decoded = decodeURIComponent(clean);
+
+    // Extract the final segment after the last '/' or '\'
+    const parts = decoded.split(/[/\\]/);
+    const lastPart = parts[parts.length - 1]?.trim();
+
+    if (!lastPart || lastPart === '.' || lastPart === '..') return null;
+
+    // Disallow path separators or directory traversal characters
+    if (lastPart.includes('/') || lastPart.includes('\\') || lastPart.includes('..')) {
+      return null;
+    }
+
+    return lastPart;
+  } catch {
+    return null;
+  }
 }
 
 export async function deleteR2Images(images: (string | null | undefined)[]): Promise<void> {
@@ -47,9 +64,13 @@ export async function deleteR2Images(images: (string | null | undefined)[]): Pro
     return;
   }
 
-  const keys = images
-    .map((img) => (img ? extractImageKey(img) : null))
-    .filter((k): k is string => Boolean(k));
+  const keys = Array.from(
+    new Set(
+      images
+        .map((img) => (img ? extractImageKey(img) : null))
+        .filter((k): k is string => Boolean(k))
+    )
+  );
 
   if (keys.length === 0) return;
 
@@ -63,3 +84,4 @@ export async function deleteR2Images(images: (string | null | undefined)[]): Pro
     })
   );
 }
+

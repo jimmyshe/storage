@@ -1,10 +1,10 @@
 import { drizzle } from 'drizzle-orm/d1';
-import { eq, desc, and, like, or, sql, inArray } from 'drizzle-orm';
+import { eq, ne, desc, and, like, or, sql, inArray } from 'drizzle-orm';
 import * as schema from '@/db/schema';
 import { Item, StockLog, Category, Location, ItemStatus, StockLogType } from '@/types';
 import { getUserById } from './config';
 import { calculateEffectiveExpiry, calculateExpiryStatus, formatDate } from './utils';
-import { getCfEnv, deleteR2Images } from './cf';
+import { getCfEnv, deleteR2Images, extractImageKey } from './cf';
 
 export function getDb() {
   const env = getCfEnv();
@@ -407,6 +407,52 @@ export async function createItem(data: {
   return created!;
 }
 
+/**
+ * Find images among candidate URLs/keys that are no longer referenced by any other item in D1.
+ * If excludeItemId is provided, references on that specific item are ignored (useful during update/delete).
+ */
+export async function getOrphanedR2Images(
+  candidateImages: string[],
+  excludeItemId?: string
+): Promise<string[]> {
+  if (!candidateImages || candidateImages.length === 0) return [];
+
+  const db = getDb();
+  const orphaned: string[] = [];
+
+  for (const candidate of candidateImages) {
+    const key = extractImageKey(candidate);
+    if (!key) continue;
+
+    // Search D1 for any items whose images JSON contains this key/filename
+    const matchingItems = await db
+      .select({ id: schema.items.id, images: schema.items.images })
+      .from(schema.items)
+      .where(
+        excludeItemId
+          ? and(ne(schema.items.id, excludeItemId), like(schema.items.images, `%${key}%`))
+          : like(schema.items.images, `%${key}%`)
+      )
+      .all();
+
+    // Verify exact key presence in parsed JSON array
+    const isStillReferenced = matchingItems.some((item) => {
+      try {
+        const parsed: string[] = JSON.parse(item.images || '[]');
+        return parsed.some((img) => extractImageKey(img) === key);
+      } catch {
+        return false;
+      }
+    });
+
+    if (!isStillReferenced) {
+      orphaned.push(candidate);
+    }
+  }
+
+  return orphaned;
+}
+
 export async function updateItem(
   id: string,
   data: Partial<{
@@ -429,16 +475,6 @@ export async function updateItem(
 ): Promise<Item | null> {
   const current = await getItemById(id);
   if (!current) return null;
-
-  // Clean up removed images from R2 if images array was updated
-  if (data.images !== undefined) {
-    const oldImages = current.images || [];
-    const newImages = data.images || [];
-    const removedImages = oldImages.filter((img) => !newImages.includes(img));
-    if (removedImages.length > 0) {
-      await deleteR2Images(removedImages);
-    }
-  }
 
   const db = getDb();
   const now = new Date().toISOString();
@@ -495,7 +531,26 @@ export async function updateItem(
     );
   }
 
+  // 1. Commit DB updates first
   await db.batch(batchOperations as [any, ...any[]]);
+
+  // 2. Clean up removed images from R2 post-commit if they are not shared with any other item
+  if (data.images !== undefined) {
+    const oldImages = current.images || [];
+    const newImages = data.images || [];
+    const removedImages = oldImages.filter((img) => !newImages.includes(img));
+    if (removedImages.length > 0) {
+      try {
+        const orphaned = await getOrphanedR2Images(removedImages, id);
+        if (orphaned.length > 0) {
+          await deleteR2Images(orphaned);
+        }
+      } catch (err) {
+        console.error(`Failed to clean up orphaned R2 images during update of item ${id}:`, err);
+      }
+    }
+  }
+
   return getItemById(id);
 }
 
@@ -624,11 +679,19 @@ export async function deleteItem(id: string): Promise<boolean> {
   if (!current) return false;
 
   const db = getDb();
+  // 1. Commit DB deletion first
   await db.delete(schema.items).where(eq(schema.items.id, id));
 
-  // Clean up associated images from R2 bucket
+  // 2. Clean up orphaned images from R2 bucket post-deletion
   if (current.images && current.images.length > 0) {
-    await deleteR2Images(current.images);
+    try {
+      const orphaned = await getOrphanedR2Images(current.images, id);
+      if (orphaned.length > 0) {
+        await deleteR2Images(orphaned);
+      }
+    } catch (err) {
+      console.error(`Failed to clean up orphaned R2 images during deletion of item ${id}:`, err);
+    }
   }
 
   return true;

@@ -1,15 +1,16 @@
 import { NextRequest, NextResponse } from 'next/server';
-import path from 'path';
-import { getCfEnv } from '@/lib/cf';
-import { getCurrentUser } from '@/lib/auth';
+import { getCfEnv, extractImageKey } from '@/lib/cf';
 
 export async function GET(
   req: NextRequest,
   { params }: { params: { filename: string } }
 ) {
   try {
-    const filename = params.filename;
-    const safeFilename = path.basename(filename);
+    const safeFilename = extractImageKey(params.filename);
+    if (!safeFilename) {
+      return new NextResponse('Invalid filename', { status: 400 });
+    }
+
     const env = getCfEnv();
 
     if (!env.BUCKET || typeof env.BUCKET.get !== 'function') {
@@ -25,7 +26,8 @@ export async function GET(
     if (object.httpMetadata?.contentType) {
       headers.set('Content-Type', object.httpMetadata.contentType);
     } else {
-      const ext = path.extname(safeFilename).toLowerCase();
+      const extMatch = safeFilename.match(/\.([a-zA-Z0-9]+)$/);
+      const ext = extMatch ? `.${extMatch[1].toLowerCase()}` : '';
       let contentType = 'image/jpeg';
       if (ext === '.png') contentType = 'image/png';
       else if (ext === '.webp') contentType = 'image/webp';
@@ -47,29 +49,4 @@ export async function GET(
   }
 }
 
-export async function DELETE(
-  req: NextRequest,
-  { params }: { params: { filename: string } }
-) {
-  try {
-    const user = await getCurrentUser(req);
-    if (!user) {
-      return NextResponse.json({ error: '未登录或登录已失效' }, { status: 401 });
-    }
-
-    const filename = params.filename;
-    const safeFilename = path.basename(filename);
-    const env = getCfEnv();
-
-    if (!env.BUCKET || typeof env.BUCKET.delete !== 'function') {
-      return NextResponse.json({ error: 'R2 Storage unavailable' }, { status: 503 });
-    }
-
-    await env.BUCKET.delete(safeFilename);
-    return NextResponse.json({ success: true });
-  } catch (error: any) {
-    console.error('Failed to delete image from R2:', error);
-    return NextResponse.json({ error: error.message || '删除图片失败' }, { status: 500 });
-  }
-}
 
