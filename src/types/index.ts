@@ -88,10 +88,11 @@ export interface StockLog {
   createdAt: string;
 }
 
+export type ExpiryStatus = 'expired' | 'critical' | 'warning' | 'normal' | 'none';
+
+// 纯领域结果;label/样式等表现层映射见 components/ExpiryBadge.tsx
 export interface ExpiryStatusInfo {
-  status: 'expired' | 'critical' | 'warning' | 'normal' | 'none';
+  status: ExpiryStatus;
   daysRemaining: number | null;
-  label: string;
-  colorClass: string;
-  badgeClass: string;
+  isPaoTriggered: boolean;
 }

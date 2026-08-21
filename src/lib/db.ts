@@ -2,7 +2,7 @@ import { eq, desc, and, like, or, sql, inArray } from 'drizzle-orm';
 import * as schema from '@/db/schema';
 import { Item, StockLog, Category, Location, ItemStatus, StockLogType } from '@/types';
 import { getUsers } from './config';
-import { calculateEffectiveExpiry, calculateExpiryStatus } from './utils';
+import { calculateEffectiveExpiry, matchesExpiryAlert, countExpiryAlerts } from './expiry';
 import { getDb } from './cf';
 import { purgeUnreferencedImages } from './images';
 
@@ -289,11 +289,8 @@ export async function getItems(filters?: {
   let items = rows.map((r) => mapItemRow(r, locMap, userMap));
 
   if (filters?.expiryAlert) {
-    items = items.filter((item) => {
-      if (!item.effectiveExpiryDate || item.status === 'DEPLETED') return false;
-      const statusInfo = calculateExpiryStatus(item.expiryDate, item.openedAt, item.paoDays);
-      return statusInfo.status === filters.expiryAlert;
-    });
+    const level = filters.expiryAlert;
+    items = items.filter((item) => matchesExpiryAlert(item, level));
   }
 
   return items;
@@ -512,17 +509,8 @@ export async function getDashboardStats(todayDate: string) {
   const activeItems = allItems.filter((i) => i.status !== 'DEPLETED');
   const depletedItems = allItems.filter((i) => i.status === 'DEPLETED').length;
 
-  let expiredCount = 0;
-  let criticalCount = 0;
-  let warningCount = 0;
-
-  activeItems.forEach((item) => {
-    if (!item.effectiveExpiryDate) return;
-    const statusInfo = calculateExpiryStatus(item.expiryDate, item.openedAt, item.paoDays);
-    if (statusInfo.status === 'expired') expiredCount++;
-    else if (statusInfo.status === 'critical') criticalCount++;
-    else if (statusInfo.status === 'warning') warningCount++;
-  });
+  const { expired: expiredCount, critical: criticalCount, warning: warningCount } =
+    countExpiryAlerts(activeItems);
 
   const monthStart = todayDate.substring(0, 7) + '-01';
   const monthlyLogs = await db
