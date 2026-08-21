@@ -147,7 +147,7 @@ npm run deploy
 | 配置项 | 所在文件 | 说明 |
 | :--- | :--- | :--- |
 | `HOUSEHOLD_PASSWORD` | Cloudflare Secret / `.dev.vars` | 家庭门禁主口令（默认 `family-secret`） |
-| `JWT_SECRET` | Cloudflare Secret / `.dev.vars` | 签发 Token 密钥（默认 `home-inventory-family-secret-key-2026`） |
+| `JWT_SECRET` | Cloudflare Secret / `.dev.vars` | 签发 Token 密钥（**必填**，未配置时登录直接报错） |
 | `COOKIE_SECURE` | `.dev.vars` / Cloudflare Vars | 是否强制启用 Cookie `Secure` 标记 |
 | `DB` | `wrangler.jsonc` | Cloudflare D1 数据库 Binding |
 | `BUCKET` | `wrangler.jsonc` | Cloudflare R2 对象存储 Binding |

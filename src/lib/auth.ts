@@ -4,19 +4,21 @@ import { SignJWT, jwtVerify } from 'jose';
 import { getUserById } from './config';
 import { getCfEnv } from './cf';
 import { ApiError } from './errors';
+import { getJwtSecret, verifyGateToken, GATE_COOKIE_NAME, GATE_EXPIRY_LONG } from './gate';
 import { User } from '@/types';
 
-export function getJwtSecret(): Uint8Array {
-  const env = getCfEnv();
-  const secret = env.JWT_SECRET || process.env.JWT_SECRET || 'home-inventory-family-secret-key-2026';
-  return new TextEncoder().encode(secret);
-}
+// 门禁 token 的签发/校验与 secret 解析已收敛到 edge-safe 的 ./gate seam;
+// 此处 re-export 保持既有调用方不变。
+export {
+  getJwtSecret,
+  createGateToken,
+  verifyGateToken,
+  GATE_COOKIE_NAME,
+  GATE_EXPIRY_LONG,
+  GATE_EXPIRY_SESSION,
+} from './gate';
 
-export const GATE_COOKIE_NAME = 'household_gate';
 export const MEMBER_COOKIE_NAME = 'family_session';
-
-export const GATE_EXPIRY_LONG = 90 * 24 * 60 * 60; // 90 days
-export const GATE_EXPIRY_SESSION = 24 * 60 * 60; // 1 day
 export const MEMBER_EXPIRY = 30 * 24 * 60 * 60; // 30 days
 
 export function isHttps(req?: NextRequest | Request): boolean {
@@ -60,27 +62,7 @@ export function getClientIp(req?: NextRequest | Request): string {
 }
 
 // ------------------- Level 1: Household Gate -------------------
-
-export async function createGateToken(rememberDevice = true): Promise<string> {
-  const expiry = rememberDevice ? '90d' : '1d';
-  return new SignJWT({
-    role: 'household_member',
-    remember: rememberDevice,
-  })
-    .setProtectedHeader({ alg: 'HS256' })
-    .setIssuedAt()
-    .setExpirationTime(expiry)
-    .sign(getJwtSecret());
-}
-
-export async function verifyGateToken(token: string): Promise<boolean> {
-  try {
-    const { payload } = await jwtVerify(token, getJwtSecret());
-    return payload.role === 'household_member';
-  } catch {
-    return false;
-  }
-}
+// token 签发/校验在 ./gate;这里只保留依赖 next/headers 的封装
 
 export async function isGatePassed(req?: NextRequest | Request): Promise<boolean> {
   try {
