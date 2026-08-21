@@ -60,6 +60,13 @@ describe('attemptGateAccess', () => {
     expect(r2).toMatchObject({ ok: false, status: 401, body: { remainingAttempts: 3 } });
   });
 
+  it('未配置 HOUSEHOLD_PASSWORD 时直接抛错 (fail fast),不回退默认口令', async () => {
+    delete process.env.HOUSEHOLD_PASSWORD;
+    await expect(
+      attemptGateAccess(fakeReq(nextIp()), { householdPassword: 'family-secret' })
+    ).rejects.toThrow('HOUSEHOLD_PASSWORD 未配置');
+  });
+
   it('连续 5 次错误锁定 15 分钟,第 6 次直接被限流拦截', async () => {
     const ip = nextIp();
     for (let i = 0; i < 4; i++) {

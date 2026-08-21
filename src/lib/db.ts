@@ -3,6 +3,7 @@ import * as schema from '@/db/schema';
 import { Item, StockLog, Category, Location, ItemStatus, StockLogType } from '@/types';
 import { getUsers } from './config';
 import { calculateEffectiveExpiry, matchesExpiryAlert, countExpiryAlerts } from './expiry';
+import { generateClientEntityId } from './utils';
 import { getDb } from './cf';
 import { purgeUnreferencedImages } from './images';
 
@@ -68,7 +69,7 @@ export async function createLocation(data: {
   icon?: string;
 }): Promise<Location> {
   const db = getDb();
-  const id = 'loc_' + Date.now() + '_' + Math.random().toString(36).substring(2, 7);
+  const id = generateClientEntityId('loc');
   const icon = data.icon || '📍';
   const parentId = data.parentId || null;
 
@@ -143,7 +144,7 @@ export async function createCategory(data: {
   color?: string;
 }): Promise<Category> {
   const db = getDb();
-  const id = 'cat_' + Date.now() + '_' + Math.random().toString(36).substring(2, 7);
+  const id = generateClientEntityId('cat');
   const icon = data.icon || '🏷️';
   const color = data.color || '#16a34a';
 
@@ -355,7 +356,7 @@ export async function createItem(data: {
   userName: string;
 }): Promise<Item> {
   const db = getDb();
-  const id = data.id || ('item_' + Date.now() + '_' + Math.random().toString(36).substring(2, 7));
+  const id = data.id || generateClientEntityId('item');
 
   // Check if item already exists with this id (idempotent retry from client)
   const existing = await getItemById(id);
@@ -365,7 +366,7 @@ export async function createItem(data: {
 
   const now = new Date().toISOString();
   const imagesJson = JSON.stringify(data.images || []);
-  const logId = 'log_' + Date.now() + '_' + Math.random().toString(36).substring(2, 7);
+  const logId = generateClientEntityId('log');
 
   await db.batch([
     db.insert(schema.items).values({

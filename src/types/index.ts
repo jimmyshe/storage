@@ -44,7 +44,7 @@ export interface Location {
   children?: Location[];
 }
 
-export type ItemStatus = 'ACTIVE' | 'DEPLETED' | 'EXPIRED';
+export type ItemStatus = 'ACTIVE' | 'DEPLETED';
 
 export interface Item {
   id: string;

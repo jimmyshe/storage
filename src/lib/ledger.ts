@@ -4,7 +4,7 @@ import { Item, ItemStatus } from '@/types';
 import { getDb } from './cf';
 import { getItemById } from './db';
 import { ApiError } from './errors';
-import { formatDate } from './utils';
+import { formatDate, generateClientEntityId } from './utils';
 
 /**
  * 库存台账 (Inventory Ledger)
@@ -22,7 +22,7 @@ export interface LedgerUser {
 const DEFAULT_USER: LedgerUser = { id: 'user_admin', displayName: '管理员' };
 
 function newLogId(): string {
-  return 'log_' + Date.now() + '_' + Math.random().toString(36).substring(2, 7);
+  return generateClientEntityId('log');
 }
 
 /** 唯一的数量→状态转移规则:数量归零即耗尽,从耗尽补回即恢复在库 */

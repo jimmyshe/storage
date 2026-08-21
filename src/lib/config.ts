@@ -3,15 +3,17 @@ import { User } from '@/types';
 import { getDb } from './cf';
 import { users as usersTable } from '@/db/schema';
 
+/**
+ * 家庭门禁口令。Fail fast:未配置时直接抛错——
+ * 宁可登录报错,也不回退到任何默认口令裸奔(与 getJwtSecret 同原则)。
+ */
 export function getHouseholdPassword(): string {
   const env = getCfEnv();
-  if (env.HOUSEHOLD_PASSWORD && env.HOUSEHOLD_PASSWORD.trim()) {
-    return env.HOUSEHOLD_PASSWORD.trim();
+  const password = env.HOUSEHOLD_PASSWORD || process.env.HOUSEHOLD_PASSWORD;
+  if (!password || !password.trim()) {
+    throw new Error('HOUSEHOLD_PASSWORD 未配置:请通过 wrangler secret 或 .dev.vars 设置后再访问');
   }
-  if (process.env.HOUSEHOLD_PASSWORD && process.env.HOUSEHOLD_PASSWORD.trim()) {
-    return process.env.HOUSEHOLD_PASSWORD.trim();
-  }
-  return 'family-secret';
+  return password.trim();
 }
 
 export function verifyHouseholdPassword(password: string): boolean {

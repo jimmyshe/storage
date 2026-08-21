@@ -1,4 +1,4 @@
-﻿'use client';
+'use client';
 
 import React, { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
@@ -357,7 +357,6 @@ export default function ItemEditPage({ params }: { params: { id: string } }) {
               >
                 <option value="ACTIVE">正常在库</option>
                 <option value="DEPLETED">已用完/耗尽</option>
-                <option value="EXPIRED">已过期</option>
               </select>
             </div>
           </div>
