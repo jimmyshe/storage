@@ -41,6 +41,7 @@ export async function deleteR2Images(images: (string | null | undefined)[]): Pro
   if (!images || images.length === 0) return;
   const env = getCfEnv();
   if (!env.BUCKET || typeof env.BUCKET.delete !== 'function') {
+    console.warn('R2 BUCKET binding not available, skipping image deletion (best-effort cleanup)');
     return;
   }
 

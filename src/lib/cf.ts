@@ -2,6 +2,7 @@ import { getCloudflareContext } from '@opennextjs/cloudflare';
 import { drizzle } from 'drizzle-orm/d1';
 import type { D1Database, R2Bucket } from '@cloudflare/workers-types';
 import * as schema from '@/db/schema';
+import { ApiError } from './errors';
 
 export interface CloudflareEnv {
   DB: D1Database;
@@ -33,5 +34,16 @@ export function getCfEnv(): CloudflareEnv {
 
 export function getDb() {
   const env = getCfEnv();
+  if (!env.DB || typeof env.DB.prepare !== 'function') {
+    throw new ApiError('数据库绑定 (DB) 不可用，请检查 Cloudflare D1 配置', 503);
+  }
   return drizzle(env.DB, { schema });
+}
+
+export function getBucket(): R2Bucket {
+  const env = getCfEnv();
+  if (!env.BUCKET || typeof env.BUCKET.put !== 'function') {
+    throw new ApiError('图片存储绑定 (BUCKET) 不可用，请检查 Cloudflare R2 配置', 503);
+  }
+  return env.BUCKET;
 }

@@ -1,5 +1,5 @@
 import { withMember, ApiError } from '@/lib/auth';
-import { getCfEnv } from '@/lib/cf';
+import { getBucket } from '@/lib/cf';
 
 export const POST = withMember(async (req) => {
   const formData = await req.formData();
@@ -12,7 +12,8 @@ export const POST = withMember(async (req) => {
     throw new ApiError('未选择任何图片', 400);
   }
 
-  const env = getCfEnv();
+  // BUCKET 缺失时 getBucket 抛 ApiError(503),由 withMember 统一映射,不再返回假 URL
+  const bucket = getBucket();
   const urls: string[] = [];
 
   for (const file of allFiles) {
@@ -29,15 +30,11 @@ export const POST = withMember(async (req) => {
     else if (cleanExt.toLowerCase() === '.gif') contentType = 'image/gif';
     else if (cleanExt.toLowerCase() === '.svg') contentType = 'image/svg+xml';
 
-    if (env.BUCKET && typeof env.BUCKET.put === 'function') {
-      await env.BUCKET.put(uniqueName, bytes, {
-        httpMetadata: {
-          contentType,
-        },
-      });
-    } else {
-      console.warn('R2 BUCKET binding not available, skipped saving to R2');
-    }
+    await bucket.put(uniqueName, bytes, {
+      httpMetadata: {
+        contentType,
+      },
+    });
 
     urls.push(`/api/images/${uniqueName}`);
   }
