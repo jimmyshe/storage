@@ -1,15 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getUsers, verifyUserPin, verifyHouseholdPassword } from '@/lib/config';
+import { getUsers } from '@/lib/config';
 import {
-  createGateToken,
-  createSessionToken,
   getCurrentUser,
   isGatePassed,
   getGateCookieOptions,
   getSessionCookieOptions,
-  getClientIp,
 } from '@/lib/auth';
-import { checkRateLimit, recordFailedAttempt, resetRateLimit, delayJitter } from '@/lib/rateLimit';
+import { attemptGateAccess, attemptMemberLogin, AuthFlowResult } from '@/lib/authFlow';
 
 // GET: Check gate status. If gate is passed, return public member list and current user.
 export async function GET(req: NextRequest) {
@@ -48,159 +45,44 @@ export async function GET(req: NextRequest) {
   });
 }
 
-// POST: Handles (1) Household Gate Authentication or (2) Member Login
+/** 编排结果 → NextResponse:失败映射 status,成功种 cookie */
+function respond(req: NextRequest, result: AuthFlowResult): NextResponse {
+  if (!result.ok) {
+    return NextResponse.json(result.body, { status: result.status });
+  }
+
+  const response = NextResponse.json(result.body);
+  if (result.kind === 'gate') {
+    const opts = getGateCookieOptions(req, result.remember);
+    response.cookies.set(opts.name, result.token, opts);
+  } else {
+    const opts = getSessionCookieOptions(req);
+    response.cookies.set(opts.name, result.token, opts);
+  }
+  return response;
+}
+
+// POST: (1) Household Gate Authentication or (2) Member Login — 编排见 lib/authFlow.ts
 export async function POST(req: NextRequest) {
   try {
-    const ip = getClientIp(req);
     const body = (await req.json()) as any;
     const { action, householdPassword, rememberDevice, userId, pin } = body;
 
-    // ----------------- Scenario 1: Household Gate Verification -----------------
     if (action === 'gate' || householdPassword !== undefined) {
-      const ipKey = `ip:${ip}:gate`;
-      const globalKey = 'gate:global';
-
-      const ipLimit = await checkRateLimit(ipKey, 5);
-      const globalLimit = await checkRateLimit(globalKey, 20);
-
-      if (!ipLimit.allowed || !globalLimit.allowed) {
-        const retryAfter = ipLimit.retryAfterSeconds || globalLimit.retryAfterSeconds || 900;
-        return NextResponse.json(
-          {
-            error: `门禁密码输错次数过多，已被临时锁定，请在 ${Math.ceil(retryAfter / 60)} 分钟后再试`,
-            locked: true,
-            retryAfterSeconds: retryAfter,
-          },
-          { status: 429 }
-        );
-      }
-
-      await delayJitter(300, 450);
-
-      const isValid = verifyHouseholdPassword(householdPassword || '');
-      if (!isValid) {
-        const result = await recordFailedAttempt(ipKey, 5, 15);
-        await recordFailedAttempt(globalKey, 20, 15);
-
-        if (result.locked) {
-          return NextResponse.json(
-            {
-              error: '门禁密码连续输错 5 次，已被锁定 15 分钟',
-              locked: true,
-              retryAfterSeconds: result.retryAfterSeconds,
-            },
-            { status: 429 }
-          );
-        }
-
-        return NextResponse.json(
-          {
-            error: `家庭门禁口令错误，还剩 ${result.remainingAttempts} 次机会`,
-            remainingAttempts: result.remainingAttempts,
-          },
-          { status: 401 }
-        );
-      }
-
-      // Gate success! Reset rate limit and issue gate token
-      await resetRateLimit(ipKey);
-      const remember = rememberDevice !== false;
-      const gateToken = await createGateToken(remember);
-
-      const response = NextResponse.json({
-        success: true,
-        gatePassed: true,
-      });
-
-      const gateCookieOpts = getGateCookieOptions(req, remember);
-      response.cookies.set(gateCookieOpts.name, gateToken, gateCookieOpts);
-      return response;
+      return respond(req, await attemptGateAccess(req, { householdPassword, rememberDevice }));
     }
 
-    // ----------------- Scenario 2: Active Member Login -----------------
     if (action === 'member' || userId !== undefined) {
-      // Must pass gate first!
-      const gatePassed = await isGatePassed(req);
-      if (!gatePassed) {
-        return NextResponse.json(
-          { error: '请先完成家庭门禁验证', gatePassed: false },
-          { status: 401 }
-        );
-      }
-
-      if (!userId) {
-        return NextResponse.json({ error: '请选择家庭成员' }, { status: 400 });
-      }
-
-      const userKey = `user:${userId}`;
-      const ipKey = `ip:${ip}:member`;
-
-      const userLimit = await checkRateLimit(userKey, 5);
-      const ipLimit = await checkRateLimit(ipKey, 10);
-
-      if (!userLimit.allowed || !ipLimit.allowed) {
-        const retryAfter = userLimit.retryAfterSeconds || ipLimit.retryAfterSeconds || 900;
-        return NextResponse.json(
-          {
-            error: `PIN 码输错次数过多，已被临时锁定，请在 ${Math.ceil(retryAfter / 60)} 分钟后再试`,
-            locked: true,
-            retryAfterSeconds: retryAfter,
-          },
-          { status: 429 }
-        );
-      }
-
-      await delayJitter(250, 400);
-
-      const verifiedUser = await verifyUserPin(userId, pin || '');
-      if (!verifiedUser) {
-        const result = await recordFailedAttempt(userKey, 5, 15);
-        await recordFailedAttempt(ipKey, 10, 15);
-
-        if (result.locked) {
-          return NextResponse.json(
-            {
-              error: 'PIN 码连续输错 5 次，已被锁定 15 分钟',
-              locked: true,
-              retryAfterSeconds: result.retryAfterSeconds,
-            },
-            { status: 429 }
-          );
-        }
-
-        return NextResponse.json(
-          {
-            error: `PIN 码错误，还剩 ${result.remainingAttempts} 次机会`,
-            remainingAttempts: result.remainingAttempts,
-          },
-          { status: 401 }
-        );
-      }
-
-      // Member login success! Reset rate limit and issue session token
-      await resetRateLimit(userKey);
-      await resetRateLimit(ipKey);
-
-      const sessionToken = await createSessionToken(verifiedUser);
-      const response = NextResponse.json({
-        success: true,
-        user: {
-          id: verifiedUser.id,
-          username: verifiedUser.username,
-          displayName: verifiedUser.displayName,
-          avatar: verifiedUser.avatar,
-        },
-      });
-
-      const memberCookieOpts = getSessionCookieOptions(req);
-      response.cookies.set(memberCookieOpts.name, sessionToken, memberCookieOpts);
-      return response;
+      return respond(req, await attemptMemberLogin(req, { userId, pin }));
     }
 
     return NextResponse.json({ error: '无效的操作请求' }, { status: 400 });
   } catch (err: any) {
     console.error('Auth API Error:', err);
-    return NextResponse.json({ error: err.message || '登录验证失败' }, { status: 500 });
+    return NextResponse.json(
+      { error: err.message || '登录验证失败' },
+      { status: typeof err?.status === 'number' ? err.status : 500 }
+    );
   }
 }
 

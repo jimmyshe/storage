@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getCfEnv, extractImageKey } from '@/lib/cf';
+import { getBucket } from '@/lib/cf';
+import { ApiError } from '@/lib/errors';
+import { extractImageKey } from '@/lib/images';
 
 export async function GET(
   req: NextRequest,
@@ -11,13 +13,9 @@ export async function GET(
       return new NextResponse('Invalid filename', { status: 400 });
     }
 
-    const env = getCfEnv();
+    const bucket = getBucket();
 
-    if (!env.BUCKET || typeof env.BUCKET.get !== 'function') {
-      return new NextResponse('R2 Storage unavailable', { status: 503 });
-    }
-
-    const object = await env.BUCKET.get(safeFilename);
+    const object = await bucket.get(safeFilename);
     if (!object) {
       return new NextResponse('Image not found', { status: 404 });
     }
@@ -44,6 +42,9 @@ export async function GET(
       headers,
     });
   } catch (error) {
+    if (error instanceof ApiError) {
+      return new NextResponse(error.message, { status: error.status });
+    }
     console.error('Failed to serve image from R2:', error);
     return new NextResponse('Internal Error', { status: 500 });
   }

@@ -13,6 +13,7 @@
     "db:migrate:remote": "wrangler d1 migrations apply home-inventory-db --remote",
     "db:seed:local": "wrangler d1 execute home-inventory-db --local --file=./drizzle/seed.sql",
     "db:seed:remote": "wrangler d1 execute home-inventory-db --remote --file=./drizzle/seed.sql",
+    "test": "vitest run",
     "lint": "next lint"
   },
   "dependencies": {
@@ -27,6 +28,7 @@
     "tailwind-merge": "^3.0.1"
   },
   "devDependencies": {
+    "@cloudflare/vitest-pool-workers": "^0.22.0",
     "@cloudflare/workers-types": "^5.20260820.1",
     "@opennextjs/cloudflare": "^0.6.6",
     "@types/node": "^20.17.19",
@@ -38,6 +40,7 @@
     "tailwindcss": "^3.4.17",
     "tsx": "^4.23.12",
     "typescript": "^5.7.3",
+    "vitest": "^4.1.11",
     "wrangler": "^4.124.0"
   }
 }

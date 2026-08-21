@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { StockLog, StockLogType } from '@/types';
 import { formatDateTime } from '@/lib/utils';
+import { revoke } from '@/lib/stockActions';
 
 export default function LogsPage() {
   const [logs, setLogs] = useState<StockLog[]>([]);
@@ -47,13 +48,7 @@ export default function LogsPage() {
 
     setRevokingId(log.id);
     try {
-      const res = await fetch('/api/stock/logs/revoke', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ logId: log.id }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || '撤销失败');
+      await revoke({ logId: log.id });
       await fetchLogs();
     } catch (err: any) {
       alert(err.message || '撤销操作失败');

@@ -14,15 +14,15 @@ import {
   MapPin,
   Tag,
   Filter,
-  CheckCircle2,
   ChevronRight,
   TrendingDown,
   Sparkles,
-  X,
 } from 'lucide-react';
 import { Item, Category, Location } from '@/types';
 import ExpiryBadge from '@/components/ExpiryBadge';
-import { fetchWithTimeout, generateClientEntityId } from '@/lib/utils';
+import UndoToast from '@/components/UndoToast';
+import { useUndoToast } from '@/components/useUndoToast';
+import { consume } from '@/lib/stockActions';
 
 export default function HomePage() {
   const router = useRouter();
@@ -40,14 +40,6 @@ export default function HomePage() {
 
   // Actions
   const [actionLoadingId, setActionLoadingId] = useState<string | null>(null);
-
-  // Undo Toast state
-  const [undoToast, setUndoToast] = useState<{
-    visible: boolean;
-    message: string;
-    logId: string;
-  } | null>(null);
-  const undoTimerRef = React.useRef<NodeJS.Timeout | null>(null);
 
   const fetchData = useCallback(async () => {
     try {
@@ -83,6 +75,8 @@ export default function HomePage() {
     fetchData();
   }, [fetchData]);
 
+  const { toast: undoToast, showUndo, undo: undoConsume, dismiss: dismissUndo } = useUndoToast(fetchData);
+
   // Quick 1-click deduct
   const handleQuickDeduct = async (e: React.MouseEvent, item: Item) => {
     e.stopPropagation();
@@ -90,56 +84,13 @@ export default function HomePage() {
 
     setActionLoadingId(item.id);
     try {
-      const logId = generateClientEntityId('log');
-      const res = await fetchWithTimeout('/api/stock/consume', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          itemId: item.id,
-          quantity: 1,
-          type: 'CONSUME',
-          reason: '快捷消耗 1 件',
-          logId,
-        }),
-        timeoutMs: 15000,
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || '消耗记录失败');
+      const { logId } = await consume({ itemId: item.id, quantity: 1, reason: '快捷消耗 1 件' });
       await fetchData();
-
-      if (data.logId) {
-        if (undoTimerRef.current) clearTimeout(undoTimerRef.current);
-        setUndoToast({
-          visible: true,
-          message: `已消耗 1 ${item.unit} ${item.name}`,
-          logId: data.logId,
-        });
-        undoTimerRef.current = setTimeout(() => {
-          setUndoToast(null);
-        }, 5000);
-      }
+      showUndo(`已消耗 1 ${item.unit} ${item.name}`, logId);
     } catch (err: any) {
       alert(err.message || '操作失败');
     } finally {
       setActionLoadingId(null);
-    }
-  };
-
-  const handleUndoConsume = async (logId: string) => {
-    if (undoTimerRef.current) clearTimeout(undoTimerRef.current);
-    try {
-      const res = await fetchWithTimeout('/api/stock/logs/revoke', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ logId }),
-        timeoutMs: 15000,
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || '撤销失败');
-      setUndoToast(null);
-      await fetchData();
-    } catch (err: any) {
-      alert(err.message || '撤销操作失败');
     }
   };
 
@@ -193,7 +144,7 @@ export default function HomePage() {
               <TrendingDown className="w-3.5 h-3.5 text-blue-600" />
             </div>
             <div className="mt-1">
-              <span className="text-xl font-bold text-gray-900 dark:text-white">{stats.monthlyConsumption ?? stats.monthlyOutbound ?? 0}</span>
+              <span className="text-xl font-bold text-gray-900 dark:text-white">{stats.monthlyConsumption ?? 0}</span>
               <span className="text-[10px] text-gray-400 ml-1">次</span>
             </div>
           </div>
@@ -419,28 +370,7 @@ export default function HomePage() {
       )}
 
       {/* Instant Undo Toast */}
-      {undoToast && (
-        <div className="fixed bottom-20 left-4 right-4 max-w-md mx-auto z-50 bg-gray-900/95 dark:bg-gray-800/95 text-white backdrop-blur px-4 py-3 rounded-2xl shadow-xl border border-gray-700 flex items-center justify-between animate-in slide-in-from-bottom-3">
-          <div className="flex items-center space-x-2 text-xs truncate mr-2">
-            <CheckCircle2 className="w-4 h-4 text-emerald-400 flex-shrink-0" />
-            <span className="truncate">{undoToast.message}</span>
-          </div>
-          <div className="flex items-center space-x-2 flex-shrink-0">
-            <button
-              onClick={() => handleUndoConsume(undoToast.logId)}
-              className="px-2.5 py-1 rounded-lg bg-white/20 hover:bg-white/30 text-amber-300 font-bold text-xs active:scale-95 transition"
-            >
-              撤销
-            </button>
-            <button
-              onClick={() => setUndoToast(null)}
-              className="p-1 text-gray-400 hover:text-white"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
-          </div>
-        </div>
-      )}
+      <UndoToast toast={undoToast} onUndo={undoConsume} onDismiss={dismissUndo} />
     </div>
   );
 }

@@ -1,21 +1,24 @@
 import { cookies } from 'next/headers';
-import { NextRequest } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
 import { SignJWT, jwtVerify } from 'jose';
 import { getUserById } from './config';
 import { getCfEnv } from './cf';
+import { ApiError } from './errors';
+import { getJwtSecret, verifyGateToken, GATE_COOKIE_NAME, GATE_EXPIRY_LONG } from './gate';
 import { User } from '@/types';
 
-export function getJwtSecret(): Uint8Array {
-  const env = getCfEnv();
-  const secret = env.JWT_SECRET || process.env.JWT_SECRET || 'home-inventory-family-secret-key-2026';
-  return new TextEncoder().encode(secret);
-}
+// 门禁 token 的签发/校验与 secret 解析已收敛到 edge-safe 的 ./gate seam;
+// 此处 re-export 保持既有调用方不变。
+export {
+  getJwtSecret,
+  createGateToken,
+  verifyGateToken,
+  GATE_COOKIE_NAME,
+  GATE_EXPIRY_LONG,
+  GATE_EXPIRY_SESSION,
+} from './gate';
 
-export const GATE_COOKIE_NAME = 'household_gate';
 export const MEMBER_COOKIE_NAME = 'family_session';
-
-export const GATE_EXPIRY_LONG = 90 * 24 * 60 * 60; // 90 days
-export const GATE_EXPIRY_SESSION = 24 * 60 * 60; // 1 day
 export const MEMBER_EXPIRY = 30 * 24 * 60 * 60; // 30 days
 
 export function isHttps(req?: NextRequest | Request): boolean {
@@ -59,27 +62,7 @@ export function getClientIp(req?: NextRequest | Request): string {
 }
 
 // ------------------- Level 1: Household Gate -------------------
-
-export async function createGateToken(rememberDevice = true): Promise<string> {
-  const expiry = rememberDevice ? '90d' : '1d';
-  return new SignJWT({
-    role: 'household_member',
-    remember: rememberDevice,
-  })
-    .setProtectedHeader({ alg: 'HS256' })
-    .setIssuedAt()
-    .setExpirationTime(expiry)
-    .sign(getJwtSecret());
-}
-
-export async function verifyGateToken(token: string): Promise<boolean> {
-  try {
-    const { payload } = await jwtVerify(token, getJwtSecret());
-    return payload.role === 'household_member';
-  } catch {
-    return false;
-  }
-}
+// token 签发/校验在 ./gate;这里只保留依赖 next/headers 的封装
 
 export async function isGatePassed(req?: NextRequest | Request): Promise<boolean> {
   try {
@@ -172,3 +155,91 @@ export function getSessionCookieOptions(req?: NextRequest | Request) {
     maxAge: MEMBER_EXPIRY,
   };
 }
+
+// ------------------- Deep Route Wrapper: Active Member Seam -------------------
+
+export { ApiError };
+
+export type MemberContext<TParams = any> = {
+  user: User;
+  params: TParams;
+};
+
+export type OptionalMemberContext<TParams = any> = {
+  user: User | null;
+  params: TParams;
+};
+
+export type MemberHandler<TParams = any> = (
+  req: NextRequest,
+  ctx: MemberContext<TParams>
+) => Promise<Response | NextResponse | Record<string, any> | void> | Response | NextResponse | Record<string, any> | void;
+
+export type OptionalMemberHandler<TParams = any> = (
+  req: NextRequest,
+  ctx: OptionalMemberContext<TParams>
+) => Promise<Response | NextResponse | Record<string, any> | void> | Response | NextResponse | Record<string, any> | void;
+
+/**
+ * Deep wrapper for API route handlers requiring an authenticated Active Member.
+ * Handles token verification, 401 interception, user injection, and uniform JSON error handling.
+ */
+export function withMember<TParams = any>(handler: MemberHandler<TParams>) {
+  return async (req: NextRequest, routeCtx?: { params: TParams }): Promise<NextResponse | Response> => {
+    try {
+      const user = await getCurrentUser(req);
+      if (!user) {
+        return NextResponse.json({ error: '未登录，请先选择家庭成员' }, { status: 401 });
+      }
+
+      const rawParams = routeCtx?.params ? await Promise.resolve(routeCtx.params) : {};
+      const params = rawParams as TParams;
+      const result = await handler(req, { user, params });
+
+      if (result instanceof Response || result instanceof NextResponse) {
+        return result;
+      }
+
+      return NextResponse.json(result ?? { success: true });
+    } catch (error: any) {
+      if (error instanceof ApiError) {
+        return NextResponse.json({ error: error.message }, { status: error.status });
+      }
+      console.error('API Route Error:', error);
+      return NextResponse.json(
+        { error: error?.message || '服务器内部错误' },
+        { status: typeof error?.status === 'number' ? error.status : 500 }
+      );
+    }
+  };
+}
+
+/**
+ * Deep wrapper for API route handlers with optional member context.
+ */
+export function withOptionalMember<TParams = any>(handler: OptionalMemberHandler<TParams>) {
+  return async (req: NextRequest, routeCtx?: { params: TParams }): Promise<NextResponse | Response> => {
+    try {
+      const user = await getCurrentUser(req);
+      const rawParams = routeCtx?.params ? await Promise.resolve(routeCtx.params) : {};
+      const params = rawParams as TParams;
+      const result = await handler(req, { user, params });
+
+      if (result instanceof Response || result instanceof NextResponse) {
+        return result;
+      }
+
+      return NextResponse.json(result ?? { success: true });
+    } catch (error: any) {
+      if (error instanceof ApiError) {
+        return NextResponse.json({ error: error.message }, { status: error.status });
+      }
+      console.error('API Route Error:', error);
+      return NextResponse.json(
+        { error: error?.message || '服务器内部错误' },
+        { status: typeof error?.status === 'number' ? error.status : 500 }
+      );
+    }
+  };
+}
+

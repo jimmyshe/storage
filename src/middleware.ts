@@ -1,9 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { jwtVerify } from 'jose';
-
-const SECRET_KEY = process.env.JWT_SECRET || 'home-inventory-family-secret-key-2026';
-const encodedSecret = new TextEncoder().encode(SECRET_KEY);
-const GATE_COOKIE_NAME = 'household_gate';
+import { GATE_COOKIE_NAME, verifyGateToken } from '@/lib/gate';
 
 // List of exact or prefix paths that bypass the gate
 function isPublicPath(pathname: string): boolean {
@@ -42,18 +38,7 @@ export async function middleware(req: NextRequest) {
 
   // 2. Validate Household Gate Token
   const gateToken = req.cookies.get(GATE_COOKIE_NAME)?.value;
-  let gatePassed = false;
-
-  if (gateToken) {
-    try {
-      const { payload } = await jwtVerify(gateToken, encodedSecret);
-      if (payload && payload.role === 'household_member') {
-        gatePassed = true;
-      }
-    } catch {
-      gatePassed = false;
-    }
-  }
+  const gatePassed = gateToken ? await verifyGateToken(gateToken) : false;
 
   // 3. Handle unauthenticated requests
   if (!gatePassed) {
