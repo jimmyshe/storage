@@ -20,7 +20,6 @@ export async function GET(req: NextRequest) {
     search,
     status,
     expiryAlert,
-    todayDate: today,
   });
 
   let stats = null;

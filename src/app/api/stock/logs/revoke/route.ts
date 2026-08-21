@@ -1,4 +1,4 @@
-import { revokeStockLog } from '@/lib/db';
+import { revoke } from '@/lib/ledger';
 import { withMember, ApiError } from '@/lib/auth';
 
 export const POST = withMember(async (req) => {
@@ -9,10 +9,7 @@ export const POST = withMember(async (req) => {
     throw new ApiError('请指定要撤销的流水 ID', 400);
   }
 
-  const result = await revokeStockLog(logId);
-  if (!result.success) {
-    throw new ApiError(result.error || '撤销失败', 400);
-  }
+  const result = await revoke({ logId: String(logId) });
 
   return {
     success: true,
@@ -20,4 +17,3 @@ export const POST = withMember(async (req) => {
     restoredQuantity: result.restoredQuantity,
   };
 });
-

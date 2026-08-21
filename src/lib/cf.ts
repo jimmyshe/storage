@@ -1,5 +1,7 @@
 import { getCloudflareContext } from '@opennextjs/cloudflare';
+import { drizzle } from 'drizzle-orm/d1';
 import type { D1Database, R2Bucket } from '@cloudflare/workers-types';
+import * as schema from '@/db/schema';
 
 export interface CloudflareEnv {
   DB: D1Database;
@@ -29,59 +31,7 @@ export function getCfEnv(): CloudflareEnv {
   } as unknown as CloudflareEnv;
 }
 
-export function extractImageKey(imagePathOrUrl: string): string | null {
-  if (!imagePathOrUrl || typeof imagePathOrUrl !== 'string') return null;
-
-  try {
-    // Strip query string and hash
-    const clean = imagePathOrUrl.split('?')[0].split('#')[0].trim();
-    if (!clean) return null;
-
-    // Decode URI components safely
-    const decoded = decodeURIComponent(clean);
-
-    // Extract the final segment after the last '/' or '\'
-    const parts = decoded.split(/[/\\]/);
-    const lastPart = parts[parts.length - 1]?.trim();
-
-    if (!lastPart || lastPart === '.' || lastPart === '..') return null;
-
-    // Disallow path separators or directory traversal characters
-    if (lastPart.includes('/') || lastPart.includes('\\') || lastPart.includes('..')) {
-      return null;
-    }
-
-    return lastPart;
-  } catch {
-    return null;
-  }
-}
-
-export async function deleteR2Images(images: (string | null | undefined)[]): Promise<void> {
-  if (!images || images.length === 0) return;
+export function getDb() {
   const env = getCfEnv();
-  if (!env.BUCKET || typeof env.BUCKET.delete !== 'function') {
-    return;
-  }
-
-  const keys = Array.from(
-    new Set(
-      images
-        .map((img) => (img ? extractImageKey(img) : null))
-        .filter((k): k is string => Boolean(k))
-    )
-  );
-
-  if (keys.length === 0) return;
-
-  await Promise.all(
-    keys.map(async (key) => {
-      try {
-        await env.BUCKET.delete(key);
-      } catch (err) {
-        console.error(`Failed to delete R2 image ${key}:`, err);
-      }
-    })
-  );
+  return drizzle(env.DB, { schema });
 }
-

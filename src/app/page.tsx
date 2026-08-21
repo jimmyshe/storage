@@ -193,7 +193,7 @@ export default function HomePage() {
               <TrendingDown className="w-3.5 h-3.5 text-blue-600" />
             </div>
             <div className="mt-1">
-              <span className="text-xl font-bold text-gray-900 dark:text-white">{stats.monthlyConsumption ?? stats.monthlyOutbound ?? 0}</span>
+              <span className="text-xl font-bold text-gray-900 dark:text-white">{stats.monthlyConsumption ?? 0}</span>
               <span className="text-[10px] text-gray-400 ml-1">次</span>
             </div>
           </div>

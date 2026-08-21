@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getCfEnv, extractImageKey } from '@/lib/cf';
+import { getCfEnv } from '@/lib/cf';
+import { extractImageKey } from '@/lib/images';
 
 export async function GET(
   req: NextRequest,

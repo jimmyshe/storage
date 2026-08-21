@@ -1,6 +1,6 @@
 import { getCfEnv } from './cf';
 import { User } from '@/types';
-import { getDb } from './db';
+import { getDb } from './cf';
 import { users as usersTable } from '@/db/schema';
 
 export const DEFAULT_USERS: User[] = [

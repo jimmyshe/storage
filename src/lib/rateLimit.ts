@@ -1,4 +1,4 @@
-import { getDb } from './db';
+import { getDb } from './cf';
 import { authRateLimits } from '@/db/schema';
 import { eq } from 'drizzle-orm';
 

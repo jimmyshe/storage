@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { SignJWT, jwtVerify } from 'jose';
 import { getUserById } from './config';
 import { getCfEnv } from './cf';
+import { ApiError } from './errors';
 import { User } from '@/types';
 
 export function getJwtSecret(): Uint8Array {
@@ -175,14 +176,7 @@ export function getSessionCookieOptions(req?: NextRequest | Request) {
 
 // ------------------- Deep Route Wrapper: Active Member Seam -------------------
 
-export class ApiError extends Error {
-  status: number;
-  constructor(message: string, status = 400) {
-    super(message);
-    this.name = 'ApiError';
-    this.status = status;
-  }
-}
+export { ApiError };
 
 export type MemberContext<TParams = any> = {
   user: User;
