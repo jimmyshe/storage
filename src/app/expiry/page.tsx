@@ -17,7 +17,9 @@ import {
 } from 'lucide-react';
 import { Item } from '@/types';
 import ExpiryBadge from '@/components/ExpiryBadge';
-import { fetchWithTimeout, generateClientEntityId } from '@/lib/utils';
+import UndoToast from '@/components/UndoToast';
+import { useUndoToast } from '@/components/useUndoToast';
+import { discard } from '@/lib/stockActions';
 
 function ExpiryContent() {
   const router = useRouter();
@@ -68,28 +70,21 @@ function ExpiryContent() {
 
   const [actionLoadingId, setActionLoadingId] = useState<string | null>(null);
 
+  const { toast: undoToast, showUndo, undo: undoAction, dismiss: dismissUndo } = useUndoToast(fetchItems);
+
   const handleDiscardItem = async (e: React.MouseEvent, item: Item) => {
     e.stopPropagation();
     if (!confirm(`确认将【${item.name}】(${item.quantity} ${item.unit}) 记录为过期/变质丢弃？`)) return;
 
     setActionLoadingId(item.id);
     try {
-      const logId = generateClientEntityId('log');
-      const res = await fetchWithTimeout('/api/stock/consume', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          itemId: item.id,
-          quantity: item.quantity,
-          type: 'DISCARD',
-          reason: '过期清理丢弃',
-          logId,
-        }),
-        timeoutMs: 15000,
+      const { logId } = await discard({
+        itemId: item.id,
+        quantity: item.quantity,
+        reason: '过期清理丢弃',
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || '丢弃操作失败');
       await fetchItems();
+      showUndo(`已丢弃 ${item.quantity} ${item.unit} ${item.name}`, logId);
     } catch (err: any) {
       alert(err.message || '操作失败');
     } finally {
@@ -227,6 +222,9 @@ function ExpiryContent() {
             ))}
         </div>
       )}
+
+      {/* Instant Undo Toast */}
+      <UndoToast toast={undoToast} onUndo={undoAction} onDismiss={dismissUndo} />
     </div>
   );
 }
