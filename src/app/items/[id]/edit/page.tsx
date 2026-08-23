@@ -25,7 +25,7 @@ export default function ItemEditPage({ params }: { params: { id: string } }) {
   const [name, setName] = useState('');
   const [categoryId, setCategoryId] = useState('');
   const [locationId, setLocationId] = useState('');
-  const [quantity, setQuantity] = useState(1);
+  const [quantity, setQuantity] = useState<number | ''>(1);
   const [unit, setUnit] = useState('件');
   const [images, setImages] = useState<string[]>([]);
   const [productionDate, setProductionDate] = useState('');
@@ -84,6 +84,10 @@ export default function ItemEditPage({ params }: { params: { id: string } }) {
     }
     if (!locationId) {
       alert('请选择存放位置');
+      return;
+    }
+    if (quantity === '' || quantity < 0) {
+      alert('库存余量不能小于 0');
       return;
     }
 
@@ -193,7 +197,7 @@ export default function ItemEditPage({ params }: { params: { id: string } }) {
                 step="any"
                 required
                 value={quantity}
-                onChange={(e) => setQuantity(Number(e.target.value))}
+                onChange={(e) => setQuantity(e.target.value === '' ? '' : Number(e.target.value))}
                 className="w-full h-11 px-3.5 text-center font-bold rounded-2xl border border-gray-200 dark:border-gray-700 bg-gray-50/50 dark:bg-gray-800/50 text-sm focus:outline-none focus:border-emerald-500"
               />
             </div>

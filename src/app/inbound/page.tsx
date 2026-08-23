@@ -33,7 +33,7 @@ function InboundContent() {
   const [name, setName] = useState('');
   const [categoryId, setCategoryId] = useState('');
   const [locationId, setLocationId] = useState('');
-  const [quantity, setQuantity] = useState(1);
+  const [quantity, setQuantity] = useState<number | ''>(1);
   const [unit, setUnit] = useState('件');
   const [images, setImages] = useState<string[]>([]);
   const [productionDate, setProductionDate] = useState('');
@@ -106,7 +106,7 @@ function InboundContent() {
       alert('请选择存放位置');
       return;
     }
-    if (quantity <= 0) {
+    if (!quantity || quantity <= 0) {
       alert('入库数量必须大于 0');
       return;
     }
@@ -232,8 +232,8 @@ function InboundContent() {
               <div className="flex items-center space-x-1">
                 <button
                   type="button"
-                  onClick={() => setQuantity(Math.max(1, quantity - 1))}
-                  className="w-11 h-11 rounded-2xl bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 text-lg font-bold flex items-center justify-center active:scale-95"
+                  onClick={() => setQuantity(Math.max(1, (quantity || 1) - 1))}
+                  className="w-11 h-11 shrink-0 rounded-2xl bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 text-lg font-bold flex items-center justify-center active:scale-95"
                 >
                   -
                 </button>
@@ -243,13 +243,13 @@ function InboundContent() {
                   step="any"
                   required
                   value={quantity}
-                  onChange={(e) => setQuantity(Number(e.target.value))}
-                  className="flex-1 h-11 text-center font-bold text-base rounded-2xl border border-gray-200 dark:border-gray-700 bg-gray-50/50 dark:bg-gray-800/50 focus:outline-none focus:border-emerald-500"
+                  onChange={(e) => setQuantity(e.target.value === '' ? '' : Number(e.target.value))}
+                  className="flex-1 min-w-0 h-11 text-center font-bold text-base rounded-2xl border border-gray-200 dark:border-gray-700 bg-gray-50/50 dark:bg-gray-800/50 focus:outline-none focus:border-emerald-500"
                 />
                 <button
                   type="button"
-                  onClick={() => setQuantity(quantity + 1)}
-                  className="w-11 h-11 rounded-2xl bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 text-lg font-bold flex items-center justify-center active:scale-95"
+                  onClick={() => setQuantity((quantity || 0) + 1)}
+                  className="w-11 h-11 shrink-0 rounded-2xl bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 text-lg font-bold flex items-center justify-center active:scale-95"
                 >
                   +
                 </button>

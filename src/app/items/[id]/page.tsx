@@ -41,7 +41,7 @@ export default function ItemDetailPage({ params }: { params: { id: string } }) {
   // Consume / Discard Modal State
   const [showModal, setShowModal] = useState(false);
   const [consumeType, setConsumeType] = useState<'CONSUME' | 'DISCARD'>('CONSUME');
-  const [consumeQty, setConsumeQty] = useState<number>(1);
+  const [consumeQty, setConsumeQty] = useState<number | ''>(1);
   const [consumeReason, setConsumeReason] = useState<string>('正常日常消耗');
   const [customReason, setCustomReason] = useState<string>('');
   const [modalSubmitting, setModalSubmitting] = useState(false);
@@ -121,7 +121,7 @@ export default function ItemDetailPage({ params }: { params: { id: string } }) {
   const handleModalSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!item) return;
-    if (consumeQty <= 0) {
+    if (!consumeQty || consumeQty <= 0) {
       alert('数量必须大于 0');
       return;
     }
@@ -402,8 +402,8 @@ export default function ItemDetailPage({ params }: { params: { id: string } }) {
                 <div className="flex items-center space-x-2">
                   <button
                     type="button"
-                    onClick={() => setConsumeQty(Math.max(1, consumeQty - 1))}
-                    className="w-11 h-11 rounded-xl bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 text-lg font-bold flex items-center justify-center active:scale-95"
+                    onClick={() => setConsumeQty(Math.max(1, (consumeQty || 1) - 1))}
+                    className="w-11 h-11 shrink-0 rounded-xl bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 text-lg font-bold flex items-center justify-center active:scale-95"
                   >
                     -
                   </button>
@@ -414,13 +414,19 @@ export default function ItemDetailPage({ params }: { params: { id: string } }) {
                     step="any"
                     required
                     value={consumeQty}
-                    onChange={(e) => setConsumeQty(Math.min(item.quantity, Math.max(1, Number(e.target.value))))}
-                    className="flex-1 h-11 text-center font-bold text-base rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50/50 dark:bg-gray-800/50 focus:outline-none focus:border-rose-500"
+                    onChange={(e) =>
+                      setConsumeQty(
+                        e.target.value === ''
+                          ? ''
+                          : Math.min(item.quantity, Math.max(1, Number(e.target.value)))
+                      )
+                    }
+                    className="flex-1 min-w-0 h-11 text-center font-bold text-base rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50/50 dark:bg-gray-800/50 focus:outline-none focus:border-rose-500"
                   />
                   <button
                     type="button"
-                    onClick={() => setConsumeQty(Math.min(item.quantity, consumeQty + 1))}
-                    className="w-11 h-11 rounded-xl bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 text-lg font-bold flex items-center justify-center active:scale-95"
+                    onClick={() => setConsumeQty(Math.min(item.quantity, (consumeQty || 0) + 1))}
+                    className="w-11 h-11 shrink-0 rounded-xl bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 text-lg font-bold flex items-center justify-center active:scale-95"
                   >
                     +
                   </button>
