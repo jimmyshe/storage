@@ -23,7 +23,7 @@ export interface DeductActionResult {
 // 超时(响应丢失但服务端可能已写入)后再次点击 → 同一 logId → 服务端幂等挡掉重复扣减。
 const pendingLogIds = new Map<string, string>();
 
-function intentKey(itemId: string, type: 'CONSUME' | 'DISCARD'): string {
+function intentKey(itemId: string, type: 'CONSUME' | 'DISCARD' | 'RESTOCK'): string {
   return `${itemId}:${type}`;
 }
 
@@ -69,6 +69,26 @@ export function consume(opts: DeductActionOptions): Promise<DeductActionResult> 
 /** 报废 / 丢弃 (Discard) */
 export function discard(opts: DeductActionOptions): Promise<DeductActionResult> {
   return deduct('DISCARD', opts);
+}
+
+/** 补货 (Restock):无保质期物品的数量回补,沿用同一幂等键槽位模式 (ADR-0006) */
+export async function restock(opts: DeductActionOptions): Promise<DeductActionResult> {
+  const key = intentKey(opts.itemId, 'RESTOCK');
+  let logId = pendingLogIds.get(key);
+  if (!logId) {
+    logId = generateClientEntityId('log');
+    pendingLogIds.set(key, logId);
+  }
+
+  const data = await postJson(
+    '/api/stock/restock',
+    { itemId: opts.itemId, quantity: opts.quantity, reason: opts.reason, logId },
+    '补货记录失败'
+  );
+
+  // 成功 → 轮换键,下一次点击是新意图
+  pendingLogIds.delete(key);
+  return { item: data.item, logId: data.logId ?? logId };
 }
 
 /** 撤销 (Revoke) 一条消耗/丢弃流水 */

@@ -110,7 +110,63 @@ export function discard(opts: DeductOptions): Promise<{ item: Item; logId: strin
   return deduct('DISCARD', opts);
 }
 
-/** 撤销 (Revoke):回滚一次消耗/丢弃,恢复库存并物理删除该流水 (ADR-0002) */
+/** 补货 (Restock):无保质期物品的数量直接回补(有保质期的须走入库新建批次) */
+export async function restock(opts: DeductOptions): Promise<{ item: Item; logId: string }> {
+  if (!Number.isFinite(opts.quantity) || opts.quantity <= 0) {
+    throw new ApiError('补货数量必须大于 0', 400);
+  }
+
+  const current = await getItemById(opts.itemId);
+  if (!current) throw new ApiError('物品不存在', 404);
+
+  const db = getDb();
+  const logId = opts.logId || newLogId();
+
+  // 幂等:同一 logId 的弱网重试直接返回现状 (ADR-0006)
+  const existing = await db
+    .select({ id: schema.stockLogs.id })
+    .from(schema.stockLogs)
+    .where(eq(schema.stockLogs.id, logId))
+    .all();
+  if (existing.length > 0) return { item: current, logId };
+
+  // 有保质期的物品不允许直接补数量,批次差异需通过入库表达
+  if (current.expiryDate != null || current.paoDays != null) {
+    throw new ApiError('有保质期的物品请通过入库新建批次', 400);
+  }
+
+  const now = new Date().toISOString();
+  const restocked = current.quantity + opts.quantity;
+  const user = opts.user ?? DEFAULT_USER;
+
+  await db.batch([
+    db
+      .update(schema.items)
+      .set({
+        quantity: restocked,
+        status: transition(restocked, current.status),
+        updatedAt: now,
+      })
+      .where(eq(schema.items.id, opts.itemId)),
+    db.insert(schema.stockLogs).values({
+      id: logId,
+      itemId: opts.itemId,
+      itemName: current.name,
+      type: 'RESTOCK',
+      changeQuantity: opts.quantity,
+      remainingQuantity: restocked,
+      reason: opts.reason || '补充库存',
+      userId: user.id,
+      userName: user.displayName,
+      createdAt: now,
+    }),
+  ]);
+
+  const item = await getItemById(opts.itemId);
+  return { item: item!, logId };
+}
+
+/** 撤销 (Revoke):回滚一次消耗/丢弃/补货,恢复库存并物理删除该流水 (ADR-0002) */
 export async function revoke(opts: {
   logId: string;
 }): Promise<{ item: Item; restoredQuantity: number }> {
@@ -119,14 +175,20 @@ export async function revoke(opts: {
     await db.select().from(schema.stockLogs).where(eq(schema.stockLogs.id, opts.logId)).all()
   )[0];
   if (!log) throw new ApiError('流水记录不存在', 404);
-  if (log.type !== 'CONSUME' && log.type !== 'DISCARD') {
-    throw new ApiError('仅支持撤销日常消耗或丢弃操作', 400);
+  if (log.type !== 'CONSUME' && log.type !== 'DISCARD' && log.type !== 'RESTOCK') {
+    throw new ApiError('仅支持撤销日常消耗、丢弃或补货操作', 400);
   }
 
   const current = await getItemById(log.itemId);
   if (!current) throw new ApiError('关联物品已被彻底删除，无法回滚库存', 400);
 
-  const restoredQuantity = current.quantity + Math.abs(Number(log.changeQuantity));
+  // 补货撤销是反向扣减:若补入数量已被部分消耗,则不允许直接撤销(应走盘点调整)
+  const change = Math.abs(Number(log.changeQuantity));
+  if (log.type === 'RESTOCK' && current.quantity < change) {
+    throw new ApiError('补货数量已被部分消耗，无法撤销，请使用盘点调整', 400);
+  }
+  const restoredQuantity =
+    log.type === 'RESTOCK' ? current.quantity - change : current.quantity + change;
   const now = new Date().toISOString();
 
   // ADR-0003:若被撤销的是该物品仅剩的消耗/丢弃流水,且开封标记正是该次流水
@@ -143,7 +205,9 @@ export async function revoke(opts: {
     )
     .all();
   const shouldClearOpenedAt =
-    otherDeductLogs.length === 0 && current.openedAt === formatDate(log.createdAt);
+    log.type !== 'RESTOCK' &&
+    otherDeductLogs.length === 0 &&
+    current.openedAt === formatDate(log.createdAt);
 
   await db.batch([
     db

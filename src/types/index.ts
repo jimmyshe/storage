@@ -73,7 +73,7 @@ export interface Item {
   updatedAt: string;
 }
 
-export type StockLogType = 'INBOUND' | 'CONSUME' | 'DISCARD' | 'TRANSFER' | 'ADJUST';
+export type StockLogType = 'INBOUND' | 'CONSUME' | 'DISCARD' | 'TRANSFER' | 'ADJUST' | 'RESTOCK';
 
 export interface StockLog {
   id: string;

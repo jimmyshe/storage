@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { consume, discard, revoke } from '@/lib/stockActions';
+import { consume, discard, restock, revoke } from '@/lib/stockActions';
 
 // 每个测试用独立 itemId,避免模块级幂等键槽位串扰
 let seq = 0;
@@ -94,5 +94,69 @@ describe('stockActions', () => {
     );
     expect(lastRequestBody(fetchMock)).toEqual({ logId: 'L9' });
     expect(result.restoredQuantity).toBe(5);
+  });
+
+  it('restock 发送正确载荷到补货端点并返回 logId', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(okResponse({ item: { id: 'x' }, logId: 'L1' }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const result = await restock({ itemId: nextItemId(), quantity: 2, reason: '日常补货' });
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/stock/restock',
+      expect.objectContaining({ method: 'POST' })
+    );
+    const body = lastRequestBody(fetchMock);
+    expect(body).toMatchObject({ quantity: 2, reason: '日常补货' });
+    expect(body.logId).toMatch(/^log_/);
+    expect(result.logId).toBe('L1');
+  });
+
+  it('restock 成功后幂等键轮换:下一次点击是新意图', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(okResponse({ item: {}, logId: 'L' }));
+    vi.stubGlobal('fetch', fetchMock);
+    const itemId = nextItemId();
+
+    await restock({ itemId, quantity: 1 });
+    await restock({ itemId, quantity: 1 });
+
+    const first = JSON.parse(fetchMock.mock.calls[0][1].body as string).logId;
+    const second = JSON.parse(fetchMock.mock.calls[1][1].body as string).logId;
+    expect(second).not.toBe(first);
+  });
+
+  it('restock 失败后重试复用同一 logId (ADR-0006)', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('网络请求超时（15秒未响应），请检查网络连接后重试'))
+      .mockResolvedValue(okResponse({ item: {}, logId: 'L' }));
+    vi.stubGlobal('fetch', fetchMock);
+    const itemId = nextItemId();
+
+    await expect(restock({ itemId, quantity: 1 })).rejects.toThrow('网络请求超时');
+    await restock({ itemId, quantity: 1 });
+
+    const first = JSON.parse(fetchMock.mock.calls[0][1].body as string).logId;
+    const second = JSON.parse(fetchMock.mock.calls[1][1].body as string).logId;
+    expect(second).toBe(first);
+  });
+
+  it('restock 与 consume 的幂等键槽位互不影响', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('网络请求超时（15秒未响应），请检查网络连接后重试'))
+      .mockResolvedValue(okResponse({ item: {}, logId: 'L' }));
+    vi.stubGlobal('fetch', fetchMock);
+    const itemId = nextItemId();
+
+    await expect(restock({ itemId, quantity: 1 })).rejects.toThrow('网络请求超时');
+    await consume({ itemId, quantity: 1 });
+    await restock({ itemId, quantity: 1 });
+
+    const consumeKey = JSON.parse(fetchMock.mock.calls[1][1].body as string).logId;
+    const restockRetryKey = JSON.parse(fetchMock.mock.calls[2][1].body as string).logId;
+    const restockFirstKey = JSON.parse(fetchMock.mock.calls[0][1].body as string).logId;
+    expect(restockRetryKey).toBe(restockFirstKey);
+    expect(consumeKey).not.toBe(restockFirstKey);
   });
 });
