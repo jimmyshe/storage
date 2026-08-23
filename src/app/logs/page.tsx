@@ -92,6 +92,13 @@ export default function LogsPage() {
             移位
           </span>
         );
+      case 'RESTOCK':
+        return (
+          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-teal-100 dark:bg-teal-950/60 text-teal-700 dark:text-teal-300">
+            <Package className="w-3 h-3 mr-0.5" />
+            补货
+          </span>
+        );
       default:
         return (
           <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-purple-100 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300">
@@ -120,6 +127,7 @@ export default function LogsPage() {
           { label: '入库记录', value: 'INBOUND' },
           { label: '日常消耗', value: 'CONSUME' },
           { label: '过期丢弃', value: 'DISCARD' },
+          { label: '补货记录', value: 'RESTOCK' },
           { label: '空间转移', value: 'TRANSFER' },
           { label: '库存调整', value: 'ADJUST' },
         ].map((tab) => (

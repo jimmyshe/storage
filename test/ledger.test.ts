@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { drizzle } from 'drizzle-orm/d1';
 import { eq } from 'drizzle-orm';
 import * as schema from '@/db/schema';
-import { adjust, consume, discard, markOpened, markUnopened, revoke } from '@/lib/ledger';
+import { adjust, consume, discard, markOpened, markUnopened, restock, revoke } from '@/lib/ledger';
 import { formatDate } from '@/lib/utils';
 
 const db = () => drizzle(env.DB, { schema });
@@ -184,11 +184,111 @@ describe('撤销 (revoke)', () => {
     await adjust({ itemId: id, quantity: 8, user: USER });
     const adjustLog = (await logsOf(id))[0];
 
-    await expect(revoke({ logId: adjustLog.id })).rejects.toThrow('仅支持撤销日常消耗或丢弃操作');
+    await expect(revoke({ logId: adjustLog.id })).rejects.toThrow(
+      '仅支持撤销日常消耗、丢弃或补货操作'
+    );
   });
 
   it('流水不存在时报 404', async () => {
     await expect(revoke({ logId: 'nope' })).rejects.toMatchObject({ status: 404 });
+  });
+});
+
+describe('补货 (restock)', () => {
+  it('增加数量并写入 RESTOCK 流水(正向 changeQuantity + 结存)', async () => {
+    const id = await seedItem();
+    const { logId } = await restock({ itemId: id, quantity: 3, user: USER });
+
+    expect((await itemRow(id)).quantity).toBe(8);
+    const logs = await logsOf(id);
+    expect(logs).toHaveLength(1);
+    expect(logs[0]).toMatchObject({
+      id: logId,
+      type: 'RESTOCK',
+      changeQuantity: 3,
+      remainingQuantity: 8,
+      reason: '补充库存',
+      userId: 'u1',
+      userName: '测试员',
+    });
+  });
+
+  it('耗尽物品补货后恢复 ACTIVE', async () => {
+    const id = await seedItem({ quantity: 0, status: 'DEPLETED' });
+    await restock({ itemId: id, quantity: 2, user: USER });
+
+    const row = await itemRow(id);
+    expect(row.quantity).toBe(2);
+    expect(row.status).toBe('ACTIVE');
+  });
+
+  it('有到期日的物品拒绝补货', async () => {
+    const id = await seedItem({ expiryDate: '2027-01-01' });
+    await expect(restock({ itemId: id, quantity: 1, user: USER })).rejects.toThrow(
+      '有保质期的物品请通过入库新建批次'
+    );
+  });
+
+  it('有开封保质期 (PAO) 的物品拒绝补货', async () => {
+    const id = await seedItem({ paoDays: 30 });
+    await expect(restock({ itemId: id, quantity: 1, user: USER })).rejects.toThrow(
+      '有保质期的物品请通过入库新建批次'
+    );
+  });
+
+  it('同一 logId 的弱网重试不会重复补货 (ADR-0006)', async () => {
+    const id = await seedItem();
+    const first = await restock({ itemId: id, quantity: 2, user: USER, logId: 'L1' });
+    const second = await restock({ itemId: id, quantity: 2, user: USER, logId: 'L1' });
+
+    expect(second.logId).toBe(first.logId);
+    expect((await itemRow(id)).quantity).toBe(7);
+    expect(await logsOf(id)).toHaveLength(1);
+  });
+
+  it('非法数量报错', async () => {
+    const id = await seedItem();
+    await expect(restock({ itemId: id, quantity: 0, user: USER })).rejects.toThrow(
+      '补货数量必须大于 0'
+    );
+  });
+});
+
+describe('撤销补货 (revoke RESTOCK)', () => {
+  it('扣回补入数量并物理删除流水', async () => {
+    const id = await seedItem();
+    await restock({ itemId: id, quantity: 3, user: USER, logId: 'L1' });
+    expect((await itemRow(id)).quantity).toBe(8);
+
+    const { restoredQuantity } = await revoke({ logId: 'L1' });
+    expect(restoredQuantity).toBe(5);
+    expect((await itemRow(id)).quantity).toBe(5);
+    expect(await logsOf(id)).toHaveLength(0);
+  });
+
+  it('撤销恰好扣到 0 时置为 DEPLETED', async () => {
+    const id = await seedItem({ quantity: 0, status: 'DEPLETED' });
+    await restock({ itemId: id, quantity: 3, user: USER, logId: 'L1' });
+    expect((await itemRow(id)).status).toBe('ACTIVE');
+
+    await revoke({ logId: 'L1' });
+    const row = await itemRow(id);
+    expect(row.quantity).toBe(0);
+    expect(row.status).toBe('DEPLETED');
+  });
+
+  it('补入数量已被部分消耗时拒绝撤销(不钳制到 0)', async () => {
+    const id = await seedItem();
+    await restock({ itemId: id, quantity: 3, user: USER, logId: 'L1' });
+    await consume({ itemId: id, quantity: 6, user: USER, logId: 'L2' });
+    expect((await itemRow(id)).quantity).toBe(2);
+
+    await expect(revoke({ logId: 'L1' })).rejects.toThrow(
+      '补货数量已被部分消耗，无法撤销，请使用盘点调整'
+    );
+    // 拒绝后库存保持不变,流水仍在
+    expect((await itemRow(id)).quantity).toBe(2);
+    expect(await logsOf(id)).toHaveLength(2);
   });
 });
 

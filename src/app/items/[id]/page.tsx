@@ -16,6 +16,7 @@ import {
   Plus,
   Minus,
   PackageMinus,
+  PackagePlus,
   FileText,
   History,
   X,
@@ -27,7 +28,7 @@ import ExpiryBadge from '@/components/ExpiryBadge';
 import UndoToast from '@/components/UndoToast';
 import { useUndoToast } from '@/components/useUndoToast';
 import { formatDateTime, formatDate } from '@/lib/utils';
-import { consume, discard } from '@/lib/stockActions';
+import { consume, discard, restock } from '@/lib/stockActions';
 
 export default function ItemDetailPage({ params }: { params: { id: string } }) {
   const router = useRouter();
@@ -45,6 +46,13 @@ export default function ItemDetailPage({ params }: { params: { id: string } }) {
   const [consumeReason, setConsumeReason] = useState<string>('正常日常消耗');
   const [customReason, setCustomReason] = useState<string>('');
   const [modalSubmitting, setModalSubmitting] = useState(false);
+
+  // Restock Modal State
+  const [showRestockModal, setShowRestockModal] = useState(false);
+  const [restockQty, setRestockQty] = useState<number | ''>(1);
+  const [restockReason, setRestockReason] = useState<string>('日常补货');
+  const [restockCustomReason, setRestockCustomReason] = useState<string>('');
+  const [restockSubmitting, setRestockSubmitting] = useState(false);
 
   const fetchItemData = async () => {
     try {
@@ -109,6 +117,55 @@ export default function ItemDetailPage({ params }: { params: { id: string } }) {
     }
   };
 
+  const handleRestockOne = async () => {
+    if (!item) return;
+    setActionLoading(true);
+    try {
+      const { logId } = await restock({ itemId: item.id, quantity: 1, reason: '快捷补货 1 件' });
+      await fetchItemData();
+      showUndo(`已补货 1 ${item.unit} ${item.name}`, logId);
+    } catch (err: any) {
+      alert(err.message || '操作失败');
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const openRestockModal = () => {
+    if (!item) return;
+    setRestockQty(1);
+    setRestockReason('日常补货');
+    setRestockCustomReason('');
+    setShowRestockModal(true);
+  };
+
+  const handleRestockSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!item) return;
+    if (!restockQty || restockQty <= 0) {
+      alert('数量必须大于 0');
+      return;
+    }
+
+    setRestockSubmitting(true);
+    try {
+      const actualReason = restockCustomReason.trim() || restockReason;
+      const { logId } = await restock({
+        itemId: item.id,
+        quantity: restockQty,
+        reason: actualReason,
+      });
+
+      setShowRestockModal(false);
+      await fetchItemData();
+      showUndo(`已补货 ${restockQty} ${item.unit} ${item.name}`, logId);
+    } catch (err: any) {
+      alert(err.message || '操作失败');
+    } finally {
+      setRestockSubmitting(false);
+    }
+  };
+
   const openConsumeModal = (type: 'CONSUME' | 'DISCARD' = 'CONSUME') => {
     if (!item) return;
     setConsumeType(type);
@@ -168,6 +225,8 @@ export default function ItemDetailPage({ params }: { params: { id: string } }) {
 
   const hasPhotos = item.images && item.images.length > 0;
   const isDepleted = item.status === 'DEPLETED' || item.quantity <= 0;
+  // 仅无保质期(无到期日且无开封保质期)的物品可直接补货,其余走入库新建批次
+  const isRestockable = item.expiryDate == null && item.paoDays == null;
 
   return (
     <div className="p-4 max-w-2xl mx-auto space-y-4">
@@ -317,6 +376,28 @@ export default function ItemDetailPage({ params }: { params: { id: string } }) {
                 <PackageMinus className="w-3.5 h-3.5" />
                 <span>记录消耗/丢弃</span>
               </button>
+
+              {isRestockable && (
+                <>
+                  <button
+                    disabled={actionLoading}
+                    onClick={handleRestockOne}
+                    className="px-2.5 py-2 rounded-xl bg-white dark:bg-gray-900 border border-emerald-200 dark:border-emerald-900/50 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-50 text-xs font-bold flex items-center space-x-1 shadow-sm active:scale-95 disabled:opacity-40"
+                    title="快速补货 1 件"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>补货 1</span>
+                  </button>
+
+                  <button
+                    onClick={openRestockModal}
+                    className="px-2.5 py-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 text-emerald-700 dark:text-emerald-300 text-xs font-bold flex items-center space-x-1"
+                  >
+                    <PackagePlus className="w-3.5 h-3.5" />
+                    <span>记录补货</span>
+                  </button>
+                </>
+              )}
 
               <Link
                 href={`/inbound?templateItemId=${item.id}`}
@@ -490,6 +571,125 @@ export default function ItemDetailPage({ params }: { params: { id: string } }) {
                     {modalSubmitting
                       ? '正在提交...'
                       : `确认${consumeType === 'CONSUME' ? '消耗' : '丢弃'} (${consumeQty} ${item.unit})`}
+                  </span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Restock Modal */}
+      {showRestockModal && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-white dark:bg-gray-900 rounded-3xl border border-gray-200 dark:border-gray-800 max-w-md w-full p-5 space-y-4 shadow-2xl animate-in zoom-in-95 duration-150">
+            <div className="flex items-center justify-between pb-3 border-b border-gray-100 dark:border-gray-800">
+              <h3 className="font-bold text-base text-gray-900 dark:text-white flex items-center space-x-2">
+                <PackagePlus className="w-5 h-5 text-emerald-500" />
+                <span>记录补货 - {item.name}</span>
+              </h3>
+              <button
+                onClick={() => setShowRestockModal(false)}
+                className="p-1.5 text-gray-400 hover:text-gray-600 rounded-full hover:bg-gray-100 dark:hover:bg-gray-800"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleRestockSubmit} className="space-y-4">
+              {/* Quantity input */}
+              <div>
+                <div className="flex items-center justify-between mb-1.5">
+                  <label className="text-xs font-bold text-gray-700 dark:text-gray-300">
+                    补货数量 (当前剩余: <span className="text-emerald-600 font-extrabold">{item.quantity} {item.unit}</span>)
+                  </label>
+                </div>
+
+                <div className="flex items-center space-x-2">
+                  <button
+                    type="button"
+                    onClick={() => setRestockQty(Math.max(1, (restockQty || 1) - 1))}
+                    className="w-11 h-11 shrink-0 rounded-xl bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 text-lg font-bold flex items-center justify-center active:scale-95"
+                  >
+                    -
+                  </button>
+                  <input
+                    type="number"
+                    min="1"
+                    step="any"
+                    required
+                    value={restockQty}
+                    onChange={(e) =>
+                      setRestockQty(
+                        e.target.value === '' ? '' : Math.max(1, Number(e.target.value))
+                      )
+                    }
+                    className="flex-1 min-w-0 h-11 text-center font-bold text-base rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50/50 dark:bg-gray-800/50 focus:outline-none focus:border-emerald-500"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setRestockQty((restockQty || 0) + 1)}
+                    className="w-11 h-11 shrink-0 rounded-xl bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 text-lg font-bold flex items-center justify-center active:scale-95"
+                  >
+                    +
+                  </button>
+                </div>
+              </div>
+
+              {/* Reasons preset */}
+              <div className="space-y-2">
+                <label className="block text-xs font-bold text-gray-700 dark:text-gray-300">
+                  补货原因
+                </label>
+
+                <div className="flex flex-wrap gap-1.5">
+                  {['日常补货', '整箱/整提购入', '赠品/他人赠送'].map((r) => (
+                    <button
+                      key={r}
+                      type="button"
+                      onClick={() => {
+                        setRestockReason(r);
+                        setRestockCustomReason('');
+                      }}
+                      className={`text-xs px-2.5 py-1 rounded-lg transition ${
+                        restockReason === r && !restockCustomReason
+                          ? 'bg-emerald-600 text-white font-medium shadow-sm'
+                          : 'bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300'
+                      }`}
+                    >
+                      {r}
+                    </button>
+                  ))}
+                </div>
+
+                <input
+                  type="text"
+                  placeholder="自定义原因备注..."
+                  value={restockCustomReason}
+                  onChange={(e) => setRestockCustomReason(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50/50 dark:bg-gray-800/50 text-xs focus:outline-none focus:border-emerald-500"
+                />
+              </div>
+
+              {/* Submit Buttons */}
+              <div className="flex space-x-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowRestockModal(false)}
+                  className="py-2.5 px-4 rounded-xl border border-gray-200 dark:border-gray-700 text-xs font-semibold text-gray-600 dark:text-gray-300"
+                >
+                  取消
+                </button>
+                <button
+                  type="submit"
+                  disabled={restockSubmitting}
+                  className="flex-1 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-bold text-xs shadow-md shadow-emerald-600/30 active:scale-[0.98] transition flex items-center justify-center space-x-1.5"
+                >
+                  <Check className="w-4 h-4" />
+                  <span>
+                    {restockSubmitting
+                      ? '正在提交...'
+                      : `确认补货 (+${restockQty} ${item.unit})`}
                   </span>
                 </button>
               </div>
