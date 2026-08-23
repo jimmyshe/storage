@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { Category } from '@/types';
 import { Tag, Plus, X } from 'lucide-react';
 
@@ -36,6 +37,8 @@ export default function CategorySelector({ value, onChange }: Props) {
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
+    // 本组件可能嵌套在业务表单（如入库页）内：阻止 submit 冒泡触发外层表单提交
+    e.stopPropagation();
     if (!newCatName.trim()) return;
 
     setLoading(true);
@@ -95,8 +98,10 @@ export default function CategorySelector({ value, onChange }: Props) {
         </button>
       </div>
 
-      {/* Add New Category Modal */}
-      {showAddModal && (
+      {/* Add New Category Modal — portal 到 body:避免与外层业务表单形成嵌套表单
+          (Chrome 中嵌套表单的 submit 事件不冒泡,React 委托在 document 冒泡阶段,会收不到提交) */}
+      {showAddModal &&
+        createPortal(
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4 animate-in fade-in">
           <div className="bg-white dark:bg-gray-900 rounded-2xl max-w-xs w-full p-5 shadow-2xl border border-gray-100 dark:border-gray-800 space-y-4">
             <div className="flex items-center justify-between">
@@ -164,7 +169,8 @@ export default function CategorySelector({ value, onChange }: Props) {
               </div>
             </form>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );
