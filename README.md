@@ -64,6 +64,12 @@ npm run preview
 
 照片识别通过 `AI` 绑定调用 [Cloudflare Workers AI](https://developers.cloudflare.com/workers-ai/configuration/bindings/)。本地试用识别需先用 `npx wrangler login` 登录，推理使用 Cloudflare 账户的额度。离线调试可在构建后运行 `npx wrangler dev --local`，入库表单可继续手填。
 
+#### 照片识别的 TLS 排查
+
+1. 如果本地能上传照片，但点「识别并填表」失败，先看运行 `npm run preview` 的 Wrangler 终端日志。出现 `SSLV3_ALERT_HANDSHAKE_FAILURE` 时，先检查本机到 Cloudflare 的连接。
+2. 用一张无隐私内容的示例图，按 [Workers AI REST API 指南](https://developers.cloudflare.com/workers-ai/get-started/rest-api/) 直调同一模型。模型 ID 见 [识别服务](src/lib/photoRecognition.ts)。如果直调成功，说明账户能运行该模型，可优先排查本地 Wrangler 的远程绑定转发。部署后的应用仍需单独验证。
+3. 部署后到 GitHub 仓库 **Settings → Secrets and variables → Actions → Variables** 查看 `SMOKE_CHECK_URL`，它是 [部署工作流](.github/workflows/deploy.yml) 用于 HTTP 冒烟检查的线上地址。打开该地址的入库页，登录后上传示例图，确认能返回识别建议。CI 的 HTTP 检查只覆盖站点响应与门禁。
+
 ---
 
 ## ☁️ 部署至 Cloudflare Workers
