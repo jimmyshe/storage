@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getStockLogs } from '@/lib/db';
+import { getStockLogs } from '@/lib/ledger';
 
 export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url);

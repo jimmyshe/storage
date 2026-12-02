@@ -62,4 +62,36 @@ describe('CategorySelector 嵌套在业务表单内', () => {
     // 关键断言:内层弹窗的提交不能冒泡到外层业务表单
     expect(onOuterSubmit).not.toHaveBeenCalled();
   });
+
+  it('延迟返回的分类列表不会覆盖父组件已回填的 categoryId', async () => {
+    let resolveFetch!: (res: Response) => void;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        () =>
+          new Promise<Response>((resolve) => {
+            resolveFetch = resolve;
+          })
+      )
+    );
+
+    const onChange = vi.fn();
+    const { rerender } = render(<CategorySelector value="" onChange={onChange} />);
+
+    // 模拟模板异步加载先于 /api/categories 完成，父组件已设置好模板分类
+    rerender(<CategorySelector value="cat_meds" onChange={onChange} />);
+
+    resolveFetch({
+      ok: true,
+      json: async () => ({
+        categories: [
+          { id: 'cat_first', name: '食品', icon: '🍎', color: '#16a34a', sortOrder: 1 },
+          { id: 'cat_meds', name: '药品', icon: '💊', color: '#ef4444', sortOrder: 2 },
+        ],
+      }),
+    } as Response);
+
+    await waitFor(() => expect(screen.getByText('药品')).toBeTruthy());
+    expect(onChange).not.toHaveBeenCalled();
+  });
 });

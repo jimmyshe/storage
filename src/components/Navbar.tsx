@@ -4,13 +4,14 @@ import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter, usePathname } from 'next/navigation';
 import { Package, User as UserIcon, History } from 'lucide-react';
-import { User } from '@/types';
+import { PublicUser, User } from '@/types';
 import UserSelectorModal from './UserSelectorModal';
 
 export default function Navbar() {
   const router = useRouter();
   const pathname = usePathname();
   const [currentUser, setCurrentUser] = useState<User | null>(null);
+  const [users, setUsers] = useState<PublicUser[]>([]);
   const [showUserModal, setShowUserModal] = useState(false);
   const [loading, setLoading] = useState(true);
 
@@ -26,6 +27,7 @@ export default function Navbar() {
         router.replace('/login');
         return;
       }
+      setUsers(Array.isArray(data.users) ? data.users : []);
       setCurrentUser(data.currentUser);
       if (!data.currentUser && pathname !== '/login') {
         setShowUserModal(true);
@@ -91,6 +93,7 @@ export default function Navbar() {
       {showUserModal && !isLoginPage && (
         <UserSelectorModal
           currentUser={currentUser}
+          users={users}
           onClose={() => setShowUserModal(false)}
           onSuccess={(user) => {
             setCurrentUser(user);

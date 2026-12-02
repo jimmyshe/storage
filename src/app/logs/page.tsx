@@ -2,19 +2,13 @@
 
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
-import {
-  History,
-  ArrowUpRight,
-  ArrowDownRight,
-  Trash2,
-  MoveRight,
-  Sliders,
-  User as UserIcon,
-  Calendar,
-  Package,
-  RotateCcw,
-} from 'lucide-react';
-import { StockLog, StockLogType } from '@/types';
+import { History, RotateCcw } from 'lucide-react';
+import { StockLog } from '@/types';
+import StockLogBadge, {
+  formatRevokeConfirmMessage,
+  getStockLogDefaultReason,
+} from '@/components/StockLogBadge';
+import { canRevokeLog } from '@/lib/stockPolicy';
 import { formatDateTime } from '@/lib/utils';
 import { revoke } from '@/lib/stockActions';
 
@@ -41,8 +35,7 @@ export default function LogsPage() {
   }, []);
 
   const handleRevokeLog = async (log: StockLog) => {
-    const deductQty = Math.abs(log.changeQuantity);
-    if (!confirm(`确定撤销此条【${log.reason || '消耗'}】记录，并将【${log.itemName}】库存恢复 +${deductQty} 吗？`)) {
+    if (!confirm(formatRevokeConfirmMessage(log))) {
       return;
     }
 
@@ -61,53 +54,6 @@ export default function LogsPage() {
     if (filterType === 'ALL') return true;
     return log.type === filterType;
   });
-
-  const renderTypeBadge = (type: StockLogType) => {
-    switch (type) {
-      case 'INBOUND':
-        return (
-          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300">
-            <ArrowDownRight className="w-3 h-3 mr-0.5" />
-            入库
-          </span>
-        );
-      case 'CONSUME':
-        return (
-          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-blue-100 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300">
-            <ArrowUpRight className="w-3 h-3 mr-0.5" />
-            消耗
-          </span>
-        );
-      case 'DISCARD':
-        return (
-          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300">
-            <Trash2 className="w-3 h-3 mr-0.5" />
-            丢弃
-          </span>
-        );
-      case 'TRANSFER':
-        return (
-          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300">
-            <MoveRight className="w-3 h-3 mr-0.5" />
-            移位
-          </span>
-        );
-      case 'RESTOCK':
-        return (
-          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-teal-100 dark:bg-teal-950/60 text-teal-700 dark:text-teal-300">
-            <Package className="w-3 h-3 mr-0.5" />
-            补货
-          </span>
-        );
-      default:
-        return (
-          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-purple-100 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300">
-            <Sliders className="w-3 h-3 mr-0.5" />
-            调整
-          </span>
-        );
-    }
-  };
 
   return (
     <div className="p-4 max-w-2xl mx-auto space-y-4">
@@ -163,7 +109,7 @@ export default function LogsPage() {
               >
                 <div className="space-y-1 min-w-0 pr-2">
                   <div className="flex items-center space-x-2">
-                    {renderTypeBadge(log.type)}
+                    <StockLogBadge type={log.type} />
                     <Link
                       href={`/items/${log.itemId}`}
                       className="font-bold text-sm text-gray-900 dark:text-white truncate hover:underline"
@@ -173,11 +119,15 @@ export default function LogsPage() {
                   </div>
 
                   <div className="flex items-center space-x-2 text-xs text-gray-500">
-                    <span className="text-gray-700 dark:text-gray-300 font-medium">{log.reason || '无说明'}</span>
+                    <span className="text-gray-700 dark:text-gray-300 font-medium">
+                      {log.reason || getStockLogDefaultReason(log.type)}
+                    </span>
                   </div>
 
                   <div className="flex items-center space-x-2 text-[11px] text-gray-400">
-                    <span className="font-medium text-emerald-700 dark:text-emerald-400">{log.userName}</span>
+                    <span className="font-medium text-emerald-700 dark:text-emerald-400">
+                      {log.userName}
+                    </span>
                     <span>•</span>
                     <span>{formatDateTime(log.createdAt)}</span>
                   </div>
@@ -194,10 +144,12 @@ export default function LogsPage() {
                         {isPositive ? `+${log.changeQuantity}` : log.changeQuantity}
                       </div>
                     ) : null}
-                    <div className="text-[10px] text-gray-400 mt-0.5">结存: {log.remainingQuantity}</div>
+                    <div className="text-[10px] text-gray-400 mt-0.5">
+                      结存: {log.remainingQuantity}
+                    </div>
                   </div>
 
-                  {(log.type === 'CONSUME' || log.type === 'DISCARD') && (
+                  {canRevokeLog(log) && (
                     <button
                       disabled={revokingId === log.id}
                       onClick={() => handleRevokeLog(log)}

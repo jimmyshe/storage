@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { Category } from '@/types';
 import { Tag, Plus, X } from 'lucide-react';
@@ -17,14 +17,19 @@ export default function CategorySelector({ value, onChange }: Props) {
   const [newCatIcon, setNewCatIcon] = useState('📦');
   const [loading, setLoading] = useState(false);
 
+  const valueRef = useRef(value);
+  valueRef.current = value;
+  const onChangeRef = useRef(onChange);
+  onChangeRef.current = onChange;
+
   const fetchCategories = async () => {
     try {
       const res = await fetch('/api/categories');
       const data = await res.json();
       setCategories(data.categories || []);
       // If no value selected and categories exist, select first by default
-      if (!value && data.categories && data.categories.length > 0) {
-        onChange(data.categories[0].id);
+      if (!valueRef.current && data.categories && data.categories.length > 0) {
+        onChangeRef.current(data.categories[0].id);
       }
     } catch (err) {
       console.error(err);
