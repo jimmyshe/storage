@@ -19,7 +19,6 @@ export interface AuthStatusResponse {
   currentUser?: User | null;
 }
 
-
 export interface Category {
   id: string;
   name: string;
@@ -89,4 +88,10 @@ export interface ExpiryStatusInfo {
   status: ExpiryStatus;
   daysRemaining: number | null;
   isPaoTriggered: boolean;
+}
+
+export interface PhotoSuggestion {
+  name: string | null;
+  category: { id: string; name: string } | null;
+  expiry: { date: string; text: string } | null;
 }

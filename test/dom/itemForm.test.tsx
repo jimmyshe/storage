@@ -12,7 +12,10 @@ vi.mock('@/lib/utils', async (importOriginal) => {
   };
 });
 
-function stubBaseFetch(options?: { uploadHandler?: () => Promise<Response> }) {
+function stubBaseFetch(options?: {
+  uploadHandler?: () => Promise<Response>;
+  recognitionHandler?: () => Promise<Response>;
+}) {
   const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
     const url = String(input);
     if (url === '/api/categories') {
@@ -56,6 +59,9 @@ function stubBaseFetch(options?: { uploadHandler?: () => Promise<Response> }) {
         }),
       } as Response;
     }
+    if (url === '/api/items/recognize' && options?.recognitionHandler) {
+      return options.recognitionHandler();
+    }
     return { ok: true, json: async () => ({}) } as Response;
   });
 
@@ -70,6 +76,51 @@ afterEach(() => {
 });
 
 describe('ItemForm 深表单 module', () => {
+  it('确认识别建议后填入到期日，保留请求期间手填的名称及分类', async () => {
+    let finishRecognition!: (response: Response) => void;
+    const response = new Promise<Response>((resolve) => {
+      finishRecognition = resolve;
+    });
+    stubBaseFetch({ recognitionHandler: () => response });
+    const onSubmit = vi.fn(async () => {});
+    render(
+      <ItemForm
+        mode="inbound"
+        initialValues={{ images: ['/api/images/front.jpg'] }}
+        onSubmit={onSubmit}
+      />
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: '识别并填表' }));
+    const name = screen.getByLabelText<HTMLInputElement>(/物品名称/);
+    const expiry = screen.getByLabelText<HTMLInputElement>(/保质期至/);
+    fireEvent.change(name, { target: { value: '手填物品' } });
+    fireEvent.click(await screen.findByRole('button', { name: /药品/ }));
+    finishRecognition({
+      ok: true,
+      json: async () => ({
+        suggestion: {
+          name: '识别物品',
+          category: { id: 'cat_food', name: '食品' },
+          expiry: { date: '2028-02-29', text: '有效期至 2028.02.29' },
+        },
+      }),
+    } as Response);
+
+    const apply = await screen.findByRole('button', { name: '采用建议' });
+    expect(screen.getByText(/有效期至 2028\.02\.29/)).toBeTruthy();
+    expect(expiry.value).toBe('');
+    fireEvent.click(apply);
+    expect(expiry.value).toBe('2028-02-29');
+    expect(name.value).toBe('手填物品');
+    fireEvent.click(screen.getByText(/请选择存放位置/));
+    fireEvent.click(await screen.findByText('厨房'));
+    fireEvent.click(screen.getByRole('button', { name: '确认入库' }));
+    expect(onSubmit).toHaveBeenCalledWith(
+      expect.objectContaining({ name: '手填物品', categoryId: 'cat_med', expiryDate: '2028-02-29' })
+    );
+  });
+
   it('入库模式：步进、单位芯片、保质期预设与规范化载荷输出', async () => {
     stubBaseFetch();
     vi.spyOn(window, 'alert').mockImplementation(() => {});
@@ -219,7 +270,9 @@ describe('ItemForm 深表单 module', () => {
 
     fireEvent.change(editQtyInput, { target: { value: '0' } });
     fireEvent.submit(editForm);
-    await waitFor(() => expect(editSubmit).toHaveBeenCalledWith(expect.objectContaining({ quantity: 0 })));
+    await waitFor(() =>
+      expect(editSubmit).toHaveBeenCalledWith(expect.objectContaining({ quantity: 0 }))
+    );
   });
 
   it('PAO 开关与本地开封日期不变量：关闭 PAO 时强制清空 paoDays 与 openedAt', async () => {

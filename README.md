@@ -21,6 +21,7 @@
 - 📷 **实物拍照 & 智能压缩入库**：
   - 支持手机直接拍照或从相册上传多张实物照片，提供常用物品模板快速填充。
   - 内置**前端智能压缩**算法，大幅节省移动网络上传带宽与对象存储空间。
+  - 拍摄包装正面与到期标签后，可点「识别并填表」，核对物品名称、分类及带原文的到期日，再采用建议。
 - 📦 **快捷生活化消耗与流水撤销**：
   - 一键快速消耗扣减 / 过期损坏丢弃。
   - 完整记录**家庭操作流水日志**，谁在何时操作一目了然，支持对误操作记录一键回滚撤销。
@@ -29,7 +30,7 @@
   - 首次消耗或手动标记开封时自动按 $\min(\text{原始保质期}, \text{开封日期} + \text{PAO天数})$ 计算实际有效截止日。
   - 红/黄/绿看板倒计时预警，避免食品/药品过期浪费。
 - 📍 **多级多维空间管理**：
-  - 支持无限层级树状存放空间（如：*厨房 > 冰箱 > 冷冻室上层*）。
+  - 支持无限层级树状存放空间（如：_厨房 > 冰箱 > 冷冻室上层_）。
   - 物品录入时支持即时快捷新建位置与分类。
 
 ---
@@ -37,11 +38,13 @@
 ## 🚀 快速开始与本地开发
 
 ### 1. 安装依赖
+
 ```bash
 npm install
 ```
 
 ### 2. 初始化本地 D1 数据库与预设数据
+
 ```bash
 # 执行本地 D1 数据库迁移
 npm run db:migrate:local
@@ -51,17 +54,22 @@ npm run db:seed:local
 ```
 
 ### 3. 本地开发与仿真调试
+
 ```bash
 # 启动本地仿真预览 (Wrangler + 本地 D1 / R2 仿真)
 npm run preview
 ```
+
 本地访问 `http://127.0.0.1:8787`（默认家庭门禁密码为 `family-secret`，成员默认 PIN 为 `1234`）。
+
+照片识别通过 `AI` 绑定调用 [Cloudflare Workers AI](https://developers.cloudflare.com/workers-ai/configuration/bindings/)。本地试用识别需先用 `npx wrangler login` 登录，推理使用 Cloudflare 账户的额度。离线调试可在构建后运行 `npx wrangler dev --local`，入库表单可继续手填。
 
 ---
 
 ## ☁️ 部署至 Cloudflare Workers
 
 ### 1. 创建 Cloudflare D1 数据库与 R2 存储桶
+
 ```bash
 # 创建 D1 数据库
 npx wrangler d1 create home-inventory-db
@@ -71,7 +79,9 @@ npx wrangler r2 bucket create home-inventory-images
 ```
 
 ### 2. 在 `wrangler.jsonc` 中填入你的 database_id
+
 将 `npx wrangler d1 create` 输出的 `database_id` 填入 `wrangler.jsonc`：
+
 ```jsonc
 "d1_databases": [
   {
@@ -84,6 +94,7 @@ npx wrangler r2 bucket create home-inventory-images
 ```
 
 ### 3. 设置生产环境敏感密钥 (Secrets)
+
 ```bash
 # 设置家庭门禁主密码 (建议设置为高强度家庭密码)
 npx wrangler secret put HOUSEHOLD_PASSWORD
@@ -93,6 +104,7 @@ npx wrangler secret put JWT_SECRET
 ```
 
 ### 4. 执行云端 D1 数据库迁移与初始化
+
 ```bash
 # 执行远端数据库迁移
 npm run db:migrate:remote
@@ -102,6 +114,7 @@ npm run db:seed:remote
 ```
 
 ### 5. 一键编译并部署到 Cloudflare
+
 ```bash
 npm run deploy
 ```
@@ -113,11 +126,14 @@ npm run deploy
 本项目已预置 [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml)，当你向 `main` 分支提交代码时，GitHub 会自动在 Linux 环境中执行 D1 迁移并完成打包部署。
 
 ### 1. 获取 Cloudflare 凭证
+
 1. **Account ID**：登录 [Cloudflare Dashboard](https://dash.cloudflare.com/)，在右侧侧边栏复制 **Account ID**。
 2. **API Token**：进入 **My Profile -> API Tokens -> Create Token**，选择 **Edit Cloudflare Workers** 模板（确保具有 Workers/D1/R2 的编辑权限），生成并复制 Token。
 
 ### 2. 在 GitHub 仓库中配置 Secrets
+
 进入你的 GitHub 仓库 -> **Settings -> Secrets and variables -> Actions -> New repository secret**，添加以下两项：
+
 - `CLOUDFLARE_API_TOKEN`：你的 Cloudflare API Token
 - `CLOUDFLARE_ACCOUNT_ID`：你的 Cloudflare Account ID
 
@@ -127,30 +143,30 @@ npm run deploy
 
 ## 📜 常用命令一览
 
-| 命令 | 说明 |
-| :--- | :--- |
-| `npm run dev` | 启动标准 Next.js 开发服务器 |
-| `npm run build` | Next.js 生产环境类型检查与编译 |
-| `npm run build:worker` | 使用 OpenNext 生成 Cloudflare Worker 产物 |
-| `npm run preview` | 本地编译并启动 Wrangler 仿真环境 (`http://127.0.0.1:8787`) |
-| `npm run deploy` | 编译并部署至 Cloudflare Workers 全球边缘网络 |
-| `npm run db:generate` | 根据 `src/db/schema.ts` 生成 D1 SQL 迁移脚本 |
-| `npm run db:migrate:local` | 将 Drizzle 迁移应用到本地仿真 D1 数据库 |
-| `npm run db:migrate:remote` | 将 Drizzle 迁移应用到 Cloudflare 线上 D1 数据库 |
-| `npm run db:seed:local` | 灌入初始种子数据到本地 D1 数据库 |
-| `npm run db:seed:remote` | 灌入初始种子数据到 Cloudflare 线上 D1 数据库 |
+| 命令                        | 说明                                                       |
+| :-------------------------- | :--------------------------------------------------------- |
+| `npm run dev`               | 启动标准 Next.js 开发服务器                                |
+| `npm run build`             | Next.js 生产环境类型检查与编译                             |
+| `npm run build:worker`      | 使用 OpenNext 生成 Cloudflare Worker 产物                  |
+| `npm run preview`           | 本地编译并启动 Wrangler 仿真环境 (`http://127.0.0.1:8787`) |
+| `npm run deploy`            | 编译并部署至 Cloudflare Workers 全球边缘网络               |
+| `npm run db:generate`       | 根据 `src/db/schema.ts` 生成 D1 SQL 迁移脚本               |
+| `npm run db:migrate:local`  | 将 Drizzle 迁移应用到本地仿真 D1 数据库                    |
+| `npm run db:migrate:remote` | 将 Drizzle 迁移应用到 Cloudflare 线上 D1 数据库            |
+| `npm run db:seed:local`     | 灌入初始种子数据到本地 D1 数据库                           |
+| `npm run db:seed:remote`    | 灌入初始种子数据到 Cloudflare 线上 D1 数据库               |
 
 ---
 
 ## ⚙️ 配置文件与环境变量
 
-| 配置项 | 所在文件 | 说明 |
-| :--- | :--- | :--- |
-| `HOUSEHOLD_PASSWORD` | Cloudflare Secret / `.dev.vars` | 家庭门禁主口令（**必填**，未配置时登录直接报错） |
-| `JWT_SECRET` | Cloudflare Secret / `.dev.vars` | 签发 Token 密钥（**必填**，未配置时登录直接报错） |
-| `COOKIE_SECURE` | `.dev.vars` / Cloudflare Vars | 是否强制启用 Cookie `Secure` 标记 |
-| `DB` | `wrangler.jsonc` | Cloudflare D1 数据库 Binding |
-| `BUCKET` | `wrangler.jsonc` | Cloudflare R2 对象存储 Binding |
+| 配置项               | 所在文件                        | 说明                                              |
+| :------------------- | :------------------------------ | :------------------------------------------------ |
+| `HOUSEHOLD_PASSWORD` | Cloudflare Secret / `.dev.vars` | 家庭门禁主口令（**必填**，未配置时登录直接报错）  |
+| `JWT_SECRET`         | Cloudflare Secret / `.dev.vars` | 签发 Token 密钥（**必填**，未配置时登录直接报错） |
+| `COOKIE_SECURE`      | `.dev.vars` / Cloudflare Vars   | 是否强制启用 Cookie `Secure` 标记                 |
+| `DB`                 | `wrangler.jsonc`                | Cloudflare D1 数据库 Binding                      |
+| `BUCKET`             | `wrangler.jsonc`                | Cloudflare R2 对象存储 Binding                    |
 
 ---
 

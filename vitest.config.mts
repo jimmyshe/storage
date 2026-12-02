@@ -11,7 +11,12 @@ export default defineConfig({
     projects: [
       {
         // D1/workerd 集成测试（库存台账、门禁等服务端 seam）
-        plugins: [cloudflareTest({ wrangler: { configPath: './wrangler.jsonc' } })],
+        plugins: [
+          cloudflareTest({
+            wrangler: { configPath: './wrangler.jsonc' },
+            remoteBindings: false,
+          }),
+        ],
         resolve: { alias: srcAlias },
         test: {
           name: 'workers',

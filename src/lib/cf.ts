@@ -1,12 +1,13 @@
 import { getCloudflareContext } from '@opennextjs/cloudflare';
 import { drizzle } from 'drizzle-orm/d1';
-import type { D1Database, R2Bucket } from '@cloudflare/workers-types';
+import type { Ai, D1Database, R2Bucket } from '@cloudflare/workers-types';
 import * as schema from '@/db/schema';
 import { ApiError } from './errors';
 
 export interface CloudflareEnv {
   DB: D1Database;
   BUCKET: R2Bucket;
+  AI?: Pick<Ai, 'run'>;
   HOUSEHOLD_PASSWORD?: string;
   JWT_SECRET?: string;
   COOKIE_SECURE?: string;

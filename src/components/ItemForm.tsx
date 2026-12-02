@@ -6,6 +6,8 @@ import dayjs from 'dayjs';
 import ImageUploader from '@/components/ImageUploader';
 import LocationSelector from '@/components/LocationSelector';
 import CategorySelector from '@/components/CategorySelector';
+import PhotoRecognition from '@/components/PhotoRecognition';
+import type { PhotoSuggestion } from '@/types';
 
 export type ItemFormMode = 'inbound' | 'edit';
 
@@ -74,6 +76,7 @@ export default function ItemForm({ mode, initialValues, onSubmit }: ItemFormProp
 
   const [name, setName] = useState(initialValues?.name ?? '');
   const [categoryId, setCategoryId] = useState(initialValues?.categoryId ?? '');
+  const [hasChosenCategory, setHasChosenCategory] = useState(Boolean(initialValues?.categoryId));
   const [locationId, setLocationId] = useState(initialValues?.locationId ?? '');
   const [quantity, setQuantity] = useState<number | ''>(initialValues?.quantity ?? 1);
   const [unit, setUnit] = useState(initialValues?.unit || '件');
@@ -84,12 +87,8 @@ export default function ItemForm({ mode, initialValues, onSubmit }: ItemFormProp
   const [paoDays, setPaoDays] = useState<number | ''>(
     initialHasPao && initialValues?.paoDays ? initialValues.paoDays : ''
   );
-  const [isOpened, setIsOpened] = useState(
-    Boolean(initialHasPao && initialValues?.openedAt)
-  );
-  const [openedAt, setOpenedAt] = useState(
-    initialValues?.openedAt || dayjs().format('YYYY-MM-DD')
-  );
+  const [isOpened, setIsOpened] = useState(Boolean(initialHasPao && initialValues?.openedAt));
+  const [openedAt, setOpenedAt] = useState(initialValues?.openedAt || dayjs().format('YYYY-MM-DD'));
   const [price, setPrice] = useState(
     initialValues?.price !== null && initialValues?.price !== undefined
       ? String(initialValues.price)
@@ -101,6 +100,15 @@ export default function ItemForm({ mode, initialValues, onSubmit }: ItemFormProp
   const [submitting, setSubmitting] = useState(false);
 
   const minQuantity = mode === 'inbound' ? 1 : 0;
+
+  const applyPhotoSuggestion = ({ name: suggestedName, category, expiry }: PhotoSuggestion) => {
+    if (suggestedName && !name.trim()) setName(suggestedName);
+    if (category && !hasChosenCategory) {
+      setCategoryId(category.id);
+      setHasChosenCategory(true);
+    }
+    if (expiry && !expiryDate) setExpiryDate(expiry.date);
+  };
 
   const setQuickExpiry = (months: number, days = 0) => {
     const target = dayjs().add(months, 'month').add(days, 'day').format('YYYY-MM-DD');
@@ -166,9 +174,7 @@ export default function ItemForm({ mode, initialValues, onSubmit }: ItemFormProp
 
     const normalizedPaoDays = hasPao && paoDays !== '' ? Number(paoDays) : null;
     const normalizedOpenedAt =
-      normalizedPaoDays !== null && isOpened
-        ? openedAt || dayjs().format('YYYY-MM-DD')
-        : null;
+      normalizedPaoDays !== null && isOpened ? openedAt || dayjs().format('YYYY-MM-DD') : null;
 
     const payload: ItemFormPayload = {
       name: name.trim(),
@@ -212,6 +218,17 @@ export default function ItemForm({ mode, initialValues, onSubmit }: ItemFormProp
           maxCount={4}
           onUploadingChange={setIsUploadingImages}
         />
+        {mode === 'inbound' && images.length > 0 && (
+          <PhotoRecognition
+            key={JSON.stringify(images)}
+            images={images}
+            disabled={isUploadingImages || submitting}
+            canFillName={!name.trim()}
+            canFillCategory={!hasChosenCategory}
+            canFillExpiry={!expiryDate}
+            onApply={applyPhotoSuggestion}
+          />
+        )}
       </div>
 
       {/* Section 2: Basic Info */}
@@ -239,7 +256,13 @@ export default function ItemForm({ mode, initialValues, onSubmit }: ItemFormProp
           <label className="block text-xs font-bold text-gray-700 dark:text-gray-300 mb-1.5">
             物品分类 <span className="text-red-500">*</span>
           </label>
-          <CategorySelector value={categoryId} onChange={setCategoryId} />
+          <CategorySelector
+            value={categoryId}
+            onChange={(id, source) => {
+              setCategoryId(id);
+              if (source !== 'default') setHasChosenCategory(true);
+            }}
+          />
         </div>
 
         {/* Location */}
@@ -288,9 +311,7 @@ export default function ItemForm({ mode, initialValues, onSubmit }: ItemFormProp
                 step="any"
                 required
                 value={quantity}
-                onChange={(e) =>
-                  setQuantity(e.target.value === '' ? '' : Number(e.target.value))
-                }
+                onChange={(e) => setQuantity(e.target.value === '' ? '' : Number(e.target.value))}
                 className="flex-1 min-w-0 h-11 text-center font-bold text-base rounded-2xl border border-gray-200 dark:border-gray-700 bg-gray-50/50 dark:bg-gray-800/50 focus:outline-none focus:border-emerald-500"
               />
               <button
@@ -427,9 +448,7 @@ export default function ItemForm({ mode, initialValues, onSubmit }: ItemFormProp
                     min="1"
                     placeholder="例如：30"
                     value={paoDays}
-                    onChange={(e) =>
-                      setPaoDays(e.target.value ? Number(e.target.value) : '')
-                    }
+                    onChange={(e) => setPaoDays(e.target.value ? Number(e.target.value) : '')}
                     className="flex-1 px-3 py-2 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-xs font-bold focus:outline-none focus:border-emerald-500"
                   />
                   <span className="text-xs text-gray-500 font-medium">天内有效</span>

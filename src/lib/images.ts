@@ -35,6 +35,7 @@ const ALLOWED_EXT_TO_MIME: Record<string, string> = {
 
 export interface StoredImageObject {
   body: R2ObjectBody['body'];
+  size: number;
   contentType: string;
   etag: string;
   safeInline: boolean;
@@ -165,6 +166,7 @@ export async function readImage(filename: string): Promise<StoredImageObject> {
   const safeInline = Boolean(resolvedMime);
   return {
     body: object.body,
+    size: object.size,
     contentType: safeInline ? resolvedMime : 'application/octet-stream',
     etag: object.httpEtag,
     safeInline,
@@ -232,9 +234,7 @@ export async function purgeUnreferencedImages(
 
   const uniqueKeys = Array.from(
     new Set(
-      candidateImages
-        .map((img) => extractImageKey(img))
-        .filter((k): k is string => Boolean(k))
+      candidateImages.map((img) => extractImageKey(img)).filter((k): k is string => Boolean(k))
     )
   );
   if (uniqueKeys.length === 0) return;
