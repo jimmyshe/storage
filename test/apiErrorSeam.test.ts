@@ -129,3 +129,53 @@ describe('withApiError & withMember 统一错误 seam', () => {
     });
   });
 });
+
+const ROUTE_SOURCES = import.meta.glob('../src/app/api/**/route.ts', {
+  query: '?raw',
+  import: 'default',
+  eager: true,
+}) as Record<string, string>;
+
+describe('API 路由契约守卫', () => {
+  it('除二进制图片流路由外，全部路由导出均经由 withApiError/withMember 且只读静态路径 GET 声明 force-dynamic', () => {
+    const entries = Object.entries(ROUTE_SOURCES);
+    expect(entries.length).toBeGreaterThanOrEqual(10);
+
+    for (const [routePath, source] of entries) {
+      const exportedConsts = Array.from(
+        source.matchAll(/export\s+const\s+(GET|POST|PUT|DELETE|PATCH)\s*=\s*([^\s<(]+)/g)
+      );
+      const exportedFuncs = Array.from(
+        source.matchAll(/export\s+(?:async\s+)?function\s+(GET|POST|PUT|DELETE|PATCH)\b/g)
+      );
+
+      const methods = [...exportedConsts.map((m) => m[1]), ...exportedFuncs.map((m) => m[1])];
+      expect(methods.length, `${routePath} 应至少导出一个 HTTP 方法`).toBeGreaterThan(0);
+
+      if (!routePath.endsWith('/api/images/[filename]/route.ts')) {
+        expect(source, `${routePath} 不应裸写 export async function HTTP handler`).not.toMatch(
+          /export\s+(?:async\s+)?function\s+(GET|POST|PUT|DELETE|PATCH)\b/
+        );
+        expect(exportedConsts.length, `${routePath} 应通过 withApiError/withMember 导出`).toBe(
+          methods.length
+        );
+        for (const [, method, wrapper] of exportedConsts) {
+          expect(
+            ['withApiError', 'withMember'].includes(wrapper),
+            `${routePath} (${method}) 必须由 withApiError 或 withMember 包装，实际为 ${wrapper}`
+          ).toBe(true);
+        }
+      }
+
+      const hasDynamicSegment = /\[[^\]]+\]/.test(routePath);
+      const hasGet = methods.includes('GET');
+      const hasMutation = methods.some((m) => ['POST', 'PUT', 'DELETE', 'PATCH'].includes(m));
+      if (!hasDynamicSegment && hasGet && !hasMutation) {
+        expect(
+          source,
+          `${routePath} 为无动态段的只读 GET 路由，须声明 export const dynamic = 'force-dynamic'`
+        ).toMatch(/export\s+const\s+dynamic\s*=\s*['"]force-dynamic['"]/);
+      }
+    }
+  });
+});

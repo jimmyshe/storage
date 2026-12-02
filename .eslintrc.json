@@ -1,0 +1,75 @@
+{
+  "extends": ["next/core-web-vitals"],
+  "rules": {
+    "@next/next/no-img-element": "off"
+  },
+  "overrides": [
+    {
+      "files": ["src/app/**/*.tsx", "src/components/**/*.tsx", "src/lib/stockActions.ts"],
+      "rules": {
+        "no-restricted-globals": [
+          "error",
+          {
+            "name": "fetch",
+            "message": "Use requestJson/fetchWithTimeout from @/lib/transport instead of raw fetch."
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "src/lib/gate.ts",
+        "src/lib/locationHierarchy.ts",
+        "src/lib/stockPolicy.ts",
+        "src/lib/expiry.ts"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "drizzle-orm",
+                "message": "Keep this pure/Edge module free of D1/server dependencies."
+              },
+              {
+                "name": "@/db/schema",
+                "message": "Keep this pure/Edge module free of D1/server dependencies."
+              }
+            ],
+            "patterns": [
+              {
+                "group": ["next/*"],
+                "message": "Keep this pure/Edge module free of Next server imports."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/app/api/**/route.ts"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "@/db/schema",
+                "message": "Keep API routes thin: call domain modules instead of @/db/schema."
+              },
+              {
+                "name": "@/lib/cf",
+                "message": "Keep API routes thin: call domain modules instead of @/lib/cf."
+              },
+              {
+                "name": "drizzle-orm",
+                "message": "Keep API routes thin: call domain modules instead of drizzle-orm."
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}
