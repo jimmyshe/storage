@@ -39,23 +39,38 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
 
-      - name: Deploy to Cloudflare Workers
-        id: deploy
+      - name: Smoke test built Worker
         shell: bash
+        env:
+          CI: 'true'
+          JWT_SECRET: smoke-test-secret
+          HOUSEHOLD_PASSWORD: smoke-test-password
         run: |
           set -euo pipefail
-          npx wrangler deploy | tee deploy.log
-          WORKER_URL=$(grep -oE 'https://[a-zA-Z0-9.-]+\.workers\.dev' deploy.log | tail -n 1 || true)
-          WORKER_URL=${WORKER_URL:-https://home-inventory.cq2essz.workers.dev}
-          echo "worker_url=$WORKER_URL" >> "$GITHUB_OUTPUT"
+          npx wrangler dev --local --port 8787 > wrangler-smoke.log 2>&1 &
+          DEV_PID=$!
+          trap 'kill "$DEV_PID" 2>/dev/null || true; wait "$DEV_PID" 2>/dev/null || true; rm -f wrangler-smoke.log headers.txt auth.json' EXIT
+
+          if ! curl --retry 30 --retry-delay 1 --retry-connrefused --max-time 5 -fsS -D headers.txt -o auth.json http://127.0.0.1:8787/api/auth; then
+            cat wrangler-smoke.log
+            exit 1
+          fi
+          node -e "const d = JSON.parse(require('fs').readFileSync('auth.json', 'utf8')); if (d.gatePassed !== false) process.exit(1);"
+          grep -qi '^x-content-type-options:[[:space:]]*nosniff' headers.txt
+          STATUS=$(curl --retry 3 --retry-delay 1 --max-time 5 -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8787/api/items)
+          test "$STATUS" = "401"
+
+      - name: Deploy to Cloudflare Workers
+        run: npx wrangler deploy
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
 
       - name: Post-deploy HTTP smoke check
+        if: ${{ vars.SMOKE_CHECK_URL != '' }}
         shell: bash
         env:
-          WORKER_URL: ${{ steps.deploy.outputs.worker_url }}
+          WORKER_URL: ${{ vars.SMOKE_CHECK_URL }}
         run: |
           set -euo pipefail
           curl --retry 3 --retry-delay 2 --max-time 15 -fsS -D headers.txt -o auth.json "$WORKER_URL/api/auth"
