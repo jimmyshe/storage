@@ -244,6 +244,9 @@ export function withApiError<TParams = any>(handler: ApiRouteHandler<TParams>) {
 
       return NextResponse.json(result ?? { success: true });
     } catch (error: any) {
+      if (error?.digest === 'DYNAMIC_SERVER_USAGE') {
+        throw error;
+      }
       if (error instanceof ApiError) {
         return NextResponse.json({ error: error.message }, { status: error.status });
       }

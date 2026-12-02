@@ -72,6 +72,15 @@ describe('withApiError & withMember 统一错误 seam', () => {
     const unavailRes = await unavailableHandler(makeNextRequest('https://test.local/api/test'));
     expect(unavailRes.status).toBe(503);
     expect(await unavailRes.json()).toEqual({ error: 'D1 暂不可用' });
+
+    const dynamicBailoutHandler = withApiError(async () => {
+      throw Object.assign(new Error('Dynamic server usage'), {
+        digest: 'DYNAMIC_SERVER_USAGE',
+      });
+    });
+    await expect(
+      dynamicBailoutHandler(makeNextRequest('https://test.local/api/test'))
+    ).rejects.toMatchObject({ digest: 'DYNAMIC_SERVER_USAGE' });
   });
 
   it('withMember 未登录返回 401；持有效 JWT 但 D1 绑定缺失时返回 503 而非误报 401', async () => {
