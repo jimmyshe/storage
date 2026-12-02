@@ -1,27 +1,25 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
 import {
   MapPin,
   Plus,
   FolderPlus,
   Trash2,
-  ChevronRight,
-  ChevronDown,
-  Box,
-  Package,
   X,
-  AlertCircle,
 } from 'lucide-react';
 import { Location, Item } from '@/types';
+import { buildLocationTree } from '@/lib/locationHierarchy';
+import { requestJson } from '@/lib/transport';
 
 export default function LocationsPage() {
-  const [treeLocations, setTreeLocations] = useState<Location[]>([]);
   const [flatLocations, setFlatLocations] = useState<Location[]>([]);
   const [selectedLocationId, setSelectedLocationId] = useState<string | null>(null);
   const [locationItems, setLocationItems] = useState<Item[]>([]);
   const [loading, setLoading] = useState(true);
+
+  const treeLocations = useMemo(() => buildLocationTree(flatLocations), [flatLocations]);
 
   // Add modal
   const [showAddModal, setShowAddModal] = useState(false);
@@ -32,13 +30,7 @@ export default function LocationsPage() {
 
   const fetchLocations = async () => {
     try {
-      const [resTree, resFlat] = await Promise.all([
-        fetch('/api/locations?tree=true'),
-        fetch('/api/locations'),
-      ]);
-      const dataTree = await resTree.json();
-      const dataFlat = await resFlat.json();
-      setTreeLocations(dataTree.locations || []);
+      const dataFlat = await requestJson<{ locations?: Location[] }>('/api/locations');
       setFlatLocations(dataFlat.locations || []);
     } catch (e) {
       console.error(e);
@@ -54,8 +46,7 @@ export default function LocationsPage() {
   const fetchItemsForLocation = async (locId: string) => {
     setSelectedLocationId(locId);
     try {
-      const res = await fetch(`/api/items?locationId=${locId}`);
-      const data = await res.json();
+      const data = await requestJson<{ items?: Item[] }>(`/api/items?locationId=${locId}`);
       setLocationItems(data.items || []);
     } catch (e) {
       console.error(e);
@@ -68,17 +59,15 @@ export default function LocationsPage() {
 
     setSubmitting(true);
     try {
-      const res = await fetch('/api/locations', {
+      await requestJson('/api/locations', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
+        json: {
           name: newLocName.trim(),
           parentId: newLocParentId || null,
           icon: newLocIcon || '📍',
-        }),
+        },
+        fallbackError: '创建失败',
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || '创建失败');
 
       await fetchLocations();
       setShowAddModal(false);
@@ -96,9 +85,10 @@ export default function LocationsPage() {
     if (!confirm('确定要删除该存放位置吗？')) return;
 
     try {
-      const res = await fetch(`/api/locations/${locId}`, { method: 'DELETE' });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || '删除失败');
+      await requestJson(`/api/locations/${locId}`, {
+        method: 'DELETE',
+        fallbackError: '删除失败',
+      });
 
       if (selectedLocationId === locId) {
         setSelectedLocationId(null);

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { consume, discard, restock, revoke } from '@/lib/stockActions';
+import { consume, discard, restock, revoke, toggleOpened } from '@/lib/stockActions';
+import { HttpError } from '@/lib/transport';
 
 // 每个测试用独立 itemId,避免模块级幂等键槽位串扰
 let seq = 0;
@@ -158,5 +159,65 @@ describe('stockActions', () => {
     const restockFirstKey = JSON.parse(fetchMock.mock.calls[0][1].body as string).logId;
     expect(restockRetryKey).toBe(restockFirstKey);
     expect(consumeKey).not.toBe(restockFirstKey);
+  });
+
+  it('502 非 JSON 响应透出友好错误并保留幂等重试槽位', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 502,
+        json: async () => {
+          throw new SyntaxError('Unexpected token <');
+        },
+      } as unknown as Response)
+      .mockResolvedValueOnce(okResponse({ item: { id: 'x' }, logId: 'L_ok' }));
+    vi.stubGlobal('fetch', fetchMock);
+    const itemId = nextItemId();
+
+    await expect(consume({ itemId, quantity: 1 })).rejects.toMatchObject({
+      status: 502,
+      message: '消耗记录失败',
+    });
+
+    const retry = await consume({ itemId, quantity: 1 });
+    expect(retry.logId).toBe('L_ok');
+
+    const firstKey = JSON.parse(fetchMock.mock.calls[0][1].body as string).logId;
+    const retryKey = JSON.parse(fetchMock.mock.calls[1][1].body as string).logId;
+    expect(retryKey).toBe(firstKey);
+  });
+
+  it('toggleOpened 发送开封与未开封状态、透传 openedAt 与错误状态', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(okResponse({ item: { id: 'item_o', openedAt: '2026-08-19' } }))
+      .mockResolvedValueOnce(okResponse({ item: { id: 'item_o', openedAt: null } }))
+      .mockResolvedValueOnce(errResponse('物品不存在', 404));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const opened = await toggleOpened({
+      itemId: 'item_o',
+      opened: true,
+      openedAt: '2026-08-19',
+    });
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      1,
+      '/api/items/item_o/open',
+      expect.objectContaining({ method: 'POST' })
+    );
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body as string)).toEqual({
+      opened: true,
+      openedAt: '2026-08-19',
+    });
+    expect(opened.item.openedAt).toBe('2026-08-19');
+
+    const unopened = await toggleOpened({ itemId: 'item_o', opened: false });
+    expect(JSON.parse(fetchMock.mock.calls[1][1].body as string)).toEqual({ opened: false });
+    expect(unopened.item.openedAt).toBeNull();
+
+    await expect(toggleOpened({ itemId: 'item_o', opened: true })).rejects.toBeInstanceOf(
+      HttpError
+    );
   });
 });

@@ -23,6 +23,7 @@ import ExpiryBadge from '@/components/ExpiryBadge';
 import UndoToast from '@/components/UndoToast';
 import { useUndoToast } from '@/components/useUndoToast';
 import { consume } from '@/lib/stockActions';
+import { requestJson } from '@/lib/transport';
 
 export default function HomePage() {
   const router = useRouter();
@@ -50,15 +51,11 @@ export default function HomePage() {
       if (search.trim()) params.append('search', search.trim());
       if (statusFilter !== 'ALL') params.append('status', statusFilter);
 
-      const [resItems, resCats, resLocs] = await Promise.all([
-        fetch(`/api/items?${params.toString()}`),
-        fetch('/api/categories'),
-        fetch('/api/locations'),
+      const [dataItems, dataCats, dataLocs] = await Promise.all([
+        requestJson<{ items?: Item[]; stats?: any }>(`/api/items?${params.toString()}`),
+        requestJson<{ categories?: Category[] }>('/api/categories'),
+        requestJson<{ locations?: Location[] }>('/api/locations'),
       ]);
-
-      const dataItems = await resItems.json();
-      const dataCats = await resCats.json();
-      const dataLocs = await resLocs.json();
 
       setItems(dataItems.items || []);
       setStats(dataItems.stats || null);

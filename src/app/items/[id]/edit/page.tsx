@@ -4,7 +4,7 @@ import React, { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { ArrowLeft, Edit3 } from 'lucide-react';
 import ItemForm, { ItemFormInitialValues, ItemFormPayload } from '@/components/ItemForm';
-import { fetchWithTimeout } from '@/lib/utils';
+import { requestJson } from '@/lib/transport';
 import { Item } from '@/types';
 
 export default function ItemEditPage({ params }: { params: { id: string } }) {
@@ -19,12 +19,12 @@ export default function ItemEditPage({ params }: { params: { id: string } }) {
 
     (async () => {
       try {
-        const res = await fetchWithTimeout(`/api/items/${params.id}`, {
+        const data = await requestJson<{ item?: Item }>(`/api/items/${params.id}`, {
           timeoutMs: 15000,
+          fallbackError: '物品不存在',
         });
-        const data = await res.json();
-        if (!res.ok || !data.item) {
-          throw new Error(data?.error || '物品不存在');
+        if (!data.item) {
+          throw new Error('物品不存在');
         }
         const it: Item = data.item;
         if (!cancelled) {
@@ -61,15 +61,12 @@ export default function ItemEditPage({ params }: { params: { id: string } }) {
   }, [params.id, router]);
 
   const handleSubmit = async (payload: ItemFormPayload) => {
-    const res = await fetchWithTimeout(`/api/items/${params.id}`, {
+    await requestJson(`/api/items/${params.id}`, {
       method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
+      json: payload,
       timeoutMs: 15000,
+      fallbackError: '保存失败',
     });
-
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.error || '保存失败');
 
     router.push(`/items/${params.id}`);
   };

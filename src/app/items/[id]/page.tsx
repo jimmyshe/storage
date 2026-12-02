@@ -27,7 +27,8 @@ import UndoToast from '@/components/UndoToast';
 import { useUndoToast } from '@/components/useUndoToast';
 import { canRestock } from '@/lib/stockPolicy';
 import { formatDateTime, formatDate } from '@/lib/utils';
-import { consume, restock } from '@/lib/stockActions';
+import { consume, restock, toggleOpened } from '@/lib/stockActions';
+import { requestJson } from '@/lib/transport';
 
 export default function ItemDetailPage({ params }: { params: { id: string } }) {
   const router = useRouter();
@@ -41,16 +42,12 @@ export default function ItemDetailPage({ params }: { params: { id: string } }) {
 
   const fetchItemData = async () => {
     try {
-      const [resItem, resLogs] = await Promise.all([
-        fetch(`/api/items/${params.id}`),
-        fetch(`/api/stock/logs?itemId=${params.id}`),
+      const [dataItem, dataLogs] = await Promise.all([
+        requestJson<{ item: Item }>(`/api/items/${params.id}`, { fallbackError: '物品不存在' }),
+        requestJson<{ logs: StockLog[] }>(`/api/stock/logs?itemId=${params.id}`, {
+          fallbackError: '加载流水失败',
+        }),
       ]);
-      const dataItem = await resItem.json();
-      const dataLogs = await resLogs.json();
-
-      if (!resItem.ok) {
-        throw new Error(dataItem.error || '物品不存在');
-      }
 
       setItem(dataItem.item);
       setLogs(dataLogs.logs || []);
@@ -77,14 +74,7 @@ export default function ItemDetailPage({ params }: { params: { id: string } }) {
     if (!item) return;
     setOpenToggling(true);
     try {
-      const isNowOpened = !item.openedAt;
-      const res = await fetch(`/api/items/${item.id}/open`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ opened: isNowOpened }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || '操作失败');
+      await toggleOpened({ itemId: item.id, opened: !item.openedAt });
       await fetchItemData();
     } catch (err: any) {
       alert(err.message || '标记开封失败');
@@ -133,9 +123,10 @@ export default function ItemDetailPage({ params }: { params: { id: string } }) {
     if (!confirm('确定要彻底删除该物品吗？删除后不可恢复。')) return;
 
     try {
-      const res = await fetch(`/api/items/${params.id}`, { method: 'DELETE' });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || '删除失败');
+      await requestJson(`/api/items/${params.id}`, {
+        method: 'DELETE',
+        fallbackError: '删除失败',
+      });
       router.push('/');
     } catch (err: any) {
       alert(err.message || '删除失败');

@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { Category } from '@/types';
+import { requestJson } from '@/lib/transport';
 import { Tag, Plus, X } from 'lucide-react';
 
 interface Props {
@@ -24,8 +25,7 @@ export default function CategorySelector({ value, onChange }: Props) {
 
   const fetchCategories = async () => {
     try {
-      const res = await fetch('/api/categories');
-      const data = await res.json();
+      const data = await requestJson<{ categories?: Category[] }>('/api/categories');
       setCategories(data.categories || []);
       // If no value selected and categories exist, select first by default
       if (!valueRef.current && data.categories && data.categories.length > 0) {
@@ -48,16 +48,14 @@ export default function CategorySelector({ value, onChange }: Props) {
 
     setLoading(true);
     try {
-      const res = await fetch('/api/categories', {
+      const data = await requestJson<{ category: Category }>('/api/categories', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
+        json: {
           name: newCatName.trim(),
           icon: newCatIcon || '📦',
-        }),
+        },
+        fallbackError: '创建失败',
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || '创建失败');
 
       await fetchCategories();
       onChange(data.category.id);

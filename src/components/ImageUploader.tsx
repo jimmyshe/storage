@@ -1,7 +1,8 @@
 'use client';
 
 import React, { useState, useRef } from 'react';
-import { Camera, Image as ImageIcon, X, Star, Loader2, Plus } from 'lucide-react';
+import { Camera, Image as ImageIcon, X, Star, Loader2 } from 'lucide-react';
+import { requestJson } from '@/lib/transport';
 import { compressImage } from '@/lib/utils';
 
 interface Props {
@@ -37,15 +38,12 @@ export default function ImageUploader({
         formData.append('files', compressedBlob, file.name || 'photo.jpg');
       }
 
-      const res = await fetch('/api/upload', {
+      const data = await requestJson<{ urls?: string[] }>('/api/upload', {
         method: 'POST',
         body: formData,
+        timeoutMs: 30000,
+        fallbackError: '上传失败',
       });
-
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || '上传失败');
-      }
 
       if (data.urls && data.urls.length > 0) {
         onChange([...images, ...data.urls]);

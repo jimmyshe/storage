@@ -1,17 +1,13 @@
-import { NextRequest, NextResponse } from 'next/server';
 import { getItemById, updateItem, deleteItem } from '@/lib/ledger';
-import { withMember } from '@/lib/auth';
+import { ApiError, withApiError, withMember } from '@/lib/auth';
 
-export async function GET(
-  req: NextRequest,
-  { params }: { params: { id: string } }
-) {
+export const GET = withApiError<{ id: string }>(async (_req, { params }) => {
   const item = await getItemById(params.id);
   if (!item) {
-    return NextResponse.json({ error: '物品不存在' }, { status: 404 });
+    throw new ApiError('物品不存在', 404);
   }
-  return NextResponse.json({ item });
-}
+  return { item };
+});
 
 export const PUT = withMember<{ id: string }>(async (req, { user, params }) => {
   const body = (await req.json()) as any;

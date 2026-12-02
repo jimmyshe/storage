@@ -10,7 +10,8 @@ import {
   EyeOff,
   ArrowRight,
 } from 'lucide-react';
-import { PublicUser } from '@/types';
+import { AuthStatusResponse, PublicUser } from '@/types';
+import { HttpError, requestJson } from '@/lib/transport';
 import MemberPinPicker from '@/components/MemberPinPicker';
 
 function LoginContent() {
@@ -36,8 +37,7 @@ function LoginContent() {
 
   // Check initial gate state
   useEffect(() => {
-    fetch('/api/auth')
-      .then((res) => res.json())
+    requestJson<AuthStatusResponse>('/api/auth')
       .then((data) => {
         if (data.gatePassed) {
           setStep('member');
@@ -72,36 +72,30 @@ function LoginContent() {
     setLockedInfo(null);
 
     try {
-      const res = await fetch('/api/auth', {
+      await requestJson('/api/auth', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
+        json: {
           action: 'gate',
           householdPassword: householdPassword.trim(),
           rememberDevice,
-        }),
+        },
+        fallbackError: '门禁验证失败',
       });
 
-      const data = await res.json();
-      if (!res.ok) {
-        if (res.status === 429) {
-          setLockedInfo({
-            locked: true,
-            retryAfterSeconds: data.retryAfterSeconds || 900,
-          });
-        }
-        throw new Error(data.error || '门禁验证失败');
-      }
-
       // Gate success! Fetch member list
-      const authRes = await fetch('/api/auth');
-      const authData = await authRes.json();
+      const authData = await requestJson<AuthStatusResponse>('/api/auth');
       if (authData.users) {
         setUsers(authData.users);
       }
       setStep('member');
       setError(null);
     } catch (err: any) {
+      if (err instanceof HttpError && err.status === 429) {
+        setLockedInfo({
+          locked: true,
+          retryAfterSeconds: err.data?.retryAfterSeconds || 900,
+        });
+      }
       setError(err.message);
     } finally {
       setLoading(false);

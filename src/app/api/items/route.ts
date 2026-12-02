@@ -1,9 +1,8 @@
-import { NextRequest, NextResponse } from 'next/server';
 import { getItems, inbound, getDashboardStats } from '@/lib/ledger';
-import { withMember } from '@/lib/auth';
+import { withApiError, withMember } from '@/lib/auth';
 import dayjs from 'dayjs';
 
-export async function GET(req: NextRequest) {
+export const GET = withApiError(async (req) => {
   const { searchParams } = new URL(req.url);
   const includeStats = searchParams.get('stats') === 'true';
   const categoryId = searchParams.get('categoryId') || undefined;
@@ -25,8 +24,8 @@ export async function GET(req: NextRequest) {
     includeStats ? getDashboardStats(today) : Promise.resolve(null),
   ]);
 
-  return NextResponse.json({ items, stats });
-}
+  return { items, stats };
+});
 
 export const POST = withMember(async (req, { user }) => {
   const body = (await req.json()) as any;

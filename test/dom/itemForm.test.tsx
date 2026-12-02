@@ -348,4 +348,34 @@ describe('ItemForm 深表单 module', () => {
     expect(nameInput.value).toBe('改后名称');
     expect((screen.getByLabelText(/备注说明/) as HTMLTextAreaElement).value).toBe('保留备注');
   });
+
+  it('照片上传超时或失败时解除上传中互斥锁并恢复提交按钮可用', async () => {
+    stubBaseFetch({
+      uploadHandler: () =>
+        Promise.reject(new Error('网络请求超时（30秒未响应），请检查网络连接后重试')),
+    });
+    const alertSpy = vi.spyOn(window, 'alert').mockImplementation(() => {});
+
+    render(
+      <ItemForm
+        mode="edit"
+        initialValues={{
+          name: '测试物品',
+          categoryId: 'cat_food',
+          locationId: 'loc_kitchen',
+        }}
+        onSubmit={vi.fn(async () => {})}
+      />
+    );
+
+    const albumInput = document.querySelector('input[type="file"][multiple]') as HTMLInputElement;
+    const file = new File(['img'], 'photo.jpg', { type: 'image/jpeg' });
+    fireEvent.change(albumInput, { target: { files: [file] } });
+
+    await waitFor(() =>
+      expect(alertSpy).toHaveBeenCalledWith('网络请求超时（30秒未响应），请检查网络连接后重试')
+    );
+    const submitBtn = screen.getByRole('button', { name: '保存修改' }) as HTMLButtonElement;
+    expect(submitBtn.disabled).toBe(false);
+  });
 });

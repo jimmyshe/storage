@@ -20,6 +20,7 @@ import ExpiryBadge from '@/components/ExpiryBadge';
 import UndoToast from '@/components/UndoToast';
 import { useUndoToast } from '@/components/useUndoToast';
 import { discard } from '@/lib/stockActions';
+import { requestJson } from '@/lib/transport';
 
 function ExpiryContent() {
   const router = useRouter();
@@ -42,8 +43,7 @@ function ExpiryContent() {
         ? `/api/items?expiryAlert=${alertParam}&status=ACTIVE`
         : `/api/items?status=ACTIVE`;
 
-      const res = await fetch(url);
-      const data = await res.json();
+      const data = await requestJson<{ items?: Item[] }>(url);
 
       let list: Item[] = data.items || [];
       // Filter out items without any expiry information if viewing all

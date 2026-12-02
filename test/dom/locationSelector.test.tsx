@@ -66,4 +66,44 @@ describe('LocationSelector 嵌套在业务表单内', () => {
     // 关键断言:内层弹窗的提交不能冒泡到外层业务表单
     expect(onOuterSubmit).not.toHaveBeenCalled();
   });
+
+  it('挂载仅请求一次 GET /api/locations，并在前端本地构建层级树', async () => {
+    const fetchMock = vi.fn(async () => ({
+      ok: true,
+      json: async () => ({
+        locations: [
+          { id: 'loc_root', name: '厨房', parentId: null, icon: '🍳', sortOrder: 1, path: '厨房' },
+          {
+            id: 'loc_child',
+            name: '冰箱',
+            parentId: 'loc_root',
+            icon: '🧊',
+            sortOrder: 2,
+            path: '厨房 / 冰箱',
+          },
+        ],
+      }),
+    }) as Response);
+    vi.stubGlobal('fetch', fetchMock);
+    const onChange = vi.fn();
+
+    render(<LocationSelector value="" onChange={onChange} />);
+
+    fireEvent.click(screen.getByText(/请选择存放位置/));
+
+    await waitFor(() => {
+      expect(screen.getByText('厨房')).toBeTruthy();
+      expect(screen.getByText('冰箱')).toBeTruthy();
+    });
+
+    // 只请求一次扁平列表，不再发 ?tree=true
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/locations',
+      expect.objectContaining({ signal: expect.any(AbortSignal) })
+    );
+
+    fireEvent.click(screen.getByText('冰箱'));
+    expect(onChange).toHaveBeenCalledWith('loc_child');
+  });
 });

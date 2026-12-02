@@ -1,12 +1,7 @@
-import { deleteLocation } from '@/lib/db';
-import { withMember, ApiError } from '@/lib/auth';
+import { deleteLocation } from '@/lib/locations';
+import { withMember } from '@/lib/auth';
 
-export const DELETE = withMember<{ id: string }>(async (req, { params }) => {
-  try {
-    await deleteLocation(params.id);
-    return { success: true };
-  } catch (error: any) {
-    throw new ApiError(error.message || '删除位置失败', 400);
-  }
+export const DELETE = withMember<{ id: string }>(async (_req, { params }) => {
+  await deleteLocation(params.id);
+  return { success: true };
 });
-

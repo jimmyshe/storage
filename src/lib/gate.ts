@@ -2,8 +2,8 @@ import { SignJWT, jwtVerify } from 'jose';
 import { getCfEnv } from './cf';
 
 /**
- * 家庭门禁 (Household Gate) token 的签发与校验。
- * Edge-safe:只依赖 jose 与 cf,middleware 和 auth.ts 共用此 seam。
+ * 家庭门禁 (Household Gate) 口令校验与 token 签发/校验。
+ * Edge-safe:只依赖 jose 与 cf,middleware、auth.ts 与 authFlow.ts 共用此 seam。
  */
 
 export const GATE_COOKIE_NAME = 'household_gate';
@@ -22,6 +22,25 @@ export function getJwtSecret(): Uint8Array {
     throw new Error('JWT_SECRET 未配置:请通过 wrangler secret 或 .dev.vars 设置后再访问');
   }
   return new TextEncoder().encode(secret.trim());
+}
+
+/**
+ * 家庭门禁口令。Fail fast:未配置时直接抛错——
+ * 宁可登录报错,也不回退到任何默认口令裸奔(与 getJwtSecret 同原则)。
+ */
+export function getHouseholdPassword(): string {
+  const env = getCfEnv();
+  const password = env.HOUSEHOLD_PASSWORD || process.env.HOUSEHOLD_PASSWORD;
+  if (!password || !password.trim()) {
+    throw new Error('HOUSEHOLD_PASSWORD 未配置:请通过 wrangler secret 或 .dev.vars 设置后再访问');
+  }
+  return password.trim();
+}
+
+export function verifyHouseholdPassword(password: string): boolean {
+  if (!password) return false;
+  const expected = getHouseholdPassword();
+  return password.trim() === expected;
 }
 
 export async function createGateToken(rememberDevice = true): Promise<string> {

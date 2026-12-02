@@ -2,7 +2,6 @@ export interface User {
   id: string;
   username: string;
   displayName: string;
-  pin?: string;
   avatar: string;
 }
 
@@ -12,11 +11,6 @@ export interface PublicUser {
   displayName: string;
   avatar: string;
   hasPin: boolean;
-}
-
-export interface HouseholdConfig {
-  householdPassword?: string;
-  users: User[];
 }
 
 export interface AuthStatusResponse {

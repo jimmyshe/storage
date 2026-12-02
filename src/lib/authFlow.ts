@@ -1,4 +1,6 @@
-import { verifyHouseholdPassword, verifyUserPin } from './config';
+import { eq } from 'drizzle-orm';
+import * as schema from '@/db/schema';
+import { getDb } from './cf';
 import {
   checkRateLimit,
   recordFailedAttempt,
@@ -6,9 +8,31 @@ import {
   delayJitter,
   RecordAttemptResult,
 } from './rateLimit';
-import { createGateToken } from './gate';
+import { createGateToken, verifyHouseholdPassword } from './gate';
 import { createSessionToken, getClientIp, isGatePassed } from './auth';
 import { User } from '@/types';
+
+async function verifyMemberPin(userId: string, pin: string): Promise<User | null> {
+  const db = getDb();
+  const rows = await db
+    .select()
+    .from(schema.users)
+    .where(eq(schema.users.id, userId))
+    .all();
+
+  const row = rows[0];
+  if (!row) return null;
+
+  if (!row.pin || row.pin.trim() === '' || row.pin.trim() === pin.trim()) {
+    return {
+      id: row.id,
+      username: row.username,
+      displayName: row.displayName,
+      avatar: row.avatar,
+    };
+  }
+  return null;
+}
 
 /**
  * 登录编排 (Auth Flow)
@@ -188,7 +212,7 @@ export async function attemptMemberLogin(
     justLockedMessage: 'PIN 码连续输错 5 次，已被锁定 15 分钟',
     invalidMessage: (remaining) => `PIN 码错误，还剩 ${remaining} 次机会`,
     verify: async () => {
-      verifiedUser = await verifyUserPin(userId, input.pin || '');
+      verifiedUser = await verifyMemberPin(userId, input.pin || '');
       return Boolean(verifiedUser);
     },
   });

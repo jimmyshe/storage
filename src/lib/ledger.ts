@@ -2,8 +2,9 @@ import { and, desc, eq, inArray, like, ne, or, sql } from 'drizzle-orm';
 import * as schema from '@/db/schema';
 import { Item, ItemStatus, StockLog, StockLogType } from '@/types';
 import { getDb } from './cf';
-import { getUsers } from './config';
-import { getAllLocations } from './db';
+import { listMembers } from './auth';
+import { getAllLocations } from './locations';
+import { getLocationDescendantIds } from './locationHierarchy';
 import { ApiError } from './errors';
 import { calculateEffectiveExpiry, countExpiryAlerts, matchesExpiryAlert } from './expiry';
 import { purgeUnreferencedImages } from './images';
@@ -112,7 +113,7 @@ type JoinedItemRow = {
 };
 
 async function getUserMap(): Promise<Map<string, string>> {
-  const users = await getUsers();
+  const users = await listMembers();
   return new Map(users.map((u) => [u.id, u.displayName]));
 }
 
@@ -173,21 +174,9 @@ export async function getItems(filters?: {
   const [locs, userMap] = await Promise.all([getAllLocations(), getUserMap()]);
   const locMap = new Map(locs.map((l) => [l.id, l.path || l.name]));
 
-  let subLocIds: string[] | null = null;
-  if (filters?.locationId) {
-    const visited = new Set<string>([filters.locationId]);
-    const queue = [filters.locationId];
-    while (queue.length > 0) {
-      const parent = queue.shift()!;
-      for (const loc of locs) {
-        if (loc.parentId === parent && !visited.has(loc.id)) {
-          visited.add(loc.id);
-          queue.push(loc.id);
-        }
-      }
-    }
-    subLocIds = Array.from(visited);
-  }
+  const subLocIds = filters?.locationId
+    ? getLocationDescendantIds(locs, filters.locationId)
+    : null;
 
   const conditions = [];
 

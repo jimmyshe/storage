@@ -1,8 +1,10 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { Location } from '@/types';
+import { buildLocationTree } from '@/lib/locationHierarchy';
+import { requestJson } from '@/lib/transport';
 import { MapPin, ChevronRight, Plus, Check, X, FolderPlus } from 'lucide-react';
 
 interface Props {
@@ -13,23 +15,18 @@ interface Props {
 
 export default function LocationSelector({ value, onChange, required = false }: Props) {
   const [locations, setLocations] = useState<Location[]>([]);
-  const [treeLocations, setTreeLocations] = useState<Location[]>([]);
   const [isOpen, setIsOpen] = useState(false);
   const [showAddModal, setShowAddModal] = useState(false);
   const [newLocName, setNewLocName] = useState('');
   const [newLocParentId, setNewLocParentId] = useState<string>('');
   const [loading, setLoading] = useState(false);
 
+  const treeLocations = useMemo(() => buildLocationTree(locations), [locations]);
+
   const fetchLocations = async () => {
     try {
-      const [resAll, resTree] = await Promise.all([
-        fetch('/api/locations'),
-        fetch('/api/locations?tree=true'),
-      ]);
-      const dataAll = await resAll.json();
-      const dataTree = await resTree.json();
-      setLocations(dataAll.locations || []);
-      setTreeLocations(dataTree.locations || []);
+      const data = await requestJson<{ locations?: Location[] }>('/api/locations');
+      setLocations(data.locations || []);
     } catch (err) {
       console.error(err);
     }
@@ -49,16 +46,14 @@ export default function LocationSelector({ value, onChange, required = false }: 
 
     setLoading(true);
     try {
-      const res = await fetch('/api/locations', {
+      const data = await requestJson<{ location: Location }>('/api/locations', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
+        json: {
           name: newLocName.trim(),
           parentId: newLocParentId || null,
-        }),
+        },
+        fallbackError: '创建失败',
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || '创建失败');
 
       await fetchLocations();
       onChange(data.location.id);

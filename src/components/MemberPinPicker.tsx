@@ -3,7 +3,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { AlertCircle, Lock, LogOut } from 'lucide-react';
 import { PublicUser, User } from '@/types';
-import { fetchWithTimeout } from '@/lib/utils';
+import { HttpError, requestJson } from '@/lib/transport';
 
 export interface MemberPinPickerProps {
   users: PublicUser[];
@@ -53,35 +53,28 @@ export default function MemberPinPicker({
     setError(null);
 
     try {
-      const res = await fetchWithTimeout('/api/auth', {
+      const data = await requestJson<{ user: User }>('/api/auth', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
+        json: {
           action: 'member',
           userId,
           pin: pinCode,
-        }),
+        },
         timeoutMs: 15000,
+        fallbackError: 'PIN 码验证失败',
       });
-
-      const data = await res.json();
-      if (!res.ok) {
-        pinRef.current = '';
-        setPin('');
-        if (res.status === 429) {
-          lockedRef.current = true;
-          setLockedInfo({
-            locked: true,
-            retryAfterSeconds: data.retryAfterSeconds || 900,
-          });
-        }
-        throw new Error(data.error || 'PIN 码验证失败');
-      }
 
       onAuthenticatedRef.current(data.user);
     } catch (err: any) {
       pinRef.current = '';
       setPin('');
+      if (err instanceof HttpError && err.status === 429) {
+        lockedRef.current = true;
+        setLockedInfo({
+          locked: true,
+          retryAfterSeconds: err.data?.retryAfterSeconds || 900,
+        });
+      }
       setError(err?.message || 'PIN 码验证失败');
     } finally {
       loadingRef.current = false;
@@ -171,13 +164,11 @@ export default function MemberPinPicker({
     setLoading(true);
     setError(null);
     try {
-      const res = await fetchWithTimeout('/api/auth?scope=all', {
+      await requestJson('/api/auth?scope=all', {
         method: 'DELETE',
         timeoutMs: 15000,
+        fallbackError: '退出门禁失败',
       });
-      if (!res.ok) {
-        throw new Error('退出门禁失败');
-      }
       await onResetGate();
     } catch (err: any) {
       setError(err?.message || '退出门禁失败');

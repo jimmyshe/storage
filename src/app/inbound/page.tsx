@@ -4,7 +4,8 @@ import React, { useState, useEffect, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { PackagePlus } from 'lucide-react';
 import ItemForm, { ItemFormInitialValues, ItemFormPayload } from '@/components/ItemForm';
-import { fetchWithTimeout, generateClientEntityId } from '@/lib/utils';
+import { requestJson } from '@/lib/transport';
+import { generateClientEntityId } from '@/lib/utils';
 import { Item } from '@/types';
 
 function InboundContent() {
@@ -34,11 +35,10 @@ function InboundContent() {
 
     (async () => {
       try {
-        const res = await fetchWithTimeout(`/api/items/${templateItemId}`, {
+        const data = await requestJson<{ item?: Item }>(`/api/items/${templateItemId}`, {
           timeoutMs: 15000,
         });
-        const data = await res.json();
-        if (!cancelled && res.ok && data.item) {
+        if (!cancelled && data.item) {
           const item: Item = data.item;
           setMatchedExisting(item);
           setTemplateInitialValues({
@@ -66,18 +66,15 @@ function InboundContent() {
   }, [templateItemId]);
 
   const handleSubmit = async (payload: ItemFormPayload) => {
-    const res = await fetchWithTimeout('/api/items', {
+    const data = await requestJson<{ item: Item }>('/api/items', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
+      json: {
         id: clientItemId,
         ...payload,
-      }),
+      },
       timeoutMs: 15000,
+      fallbackError: '入库失败',
     });
-
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.error || '入库失败');
 
     router.push(`/items/${data.item.id}`);
   };

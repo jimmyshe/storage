@@ -1,5 +1,6 @@
 import { env } from 'cloudflare:workers';
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { getMemberById, listMembers } from '@/lib/auth';
 import { attemptGateAccess, attemptMemberLogin } from '@/lib/authFlow';
 import { createGateToken, verifyGateToken, GATE_COOKIE_NAME } from '@/lib/gate';
 
@@ -117,5 +118,34 @@ describe('attemptMemberLogin', () => {
 
     const result = await attemptMemberLogin(req, { userId: 'u_flow_test', pin: '0000' });
     expect(result).toMatchObject({ ok: false, status: 401, body: { remainingAttempts: 4 } });
+  });
+});
+
+describe('操作成员脱敏查询 (listMembers / getMemberById)', () => {
+  it('listMembers 返回 PublicUser 且绝不泄露 pin 字段', async () => {
+    const members = await listMembers();
+    const target = members.find((m) => m.id === 'u_flow_test');
+
+    expect(target).toEqual({
+      id: 'u_flow_test',
+      username: 'flow',
+      displayName: '流程测试',
+      avatar: '👤',
+      hasPin: true,
+    });
+    expect('pin' in target!).toBe(false);
+  });
+
+  it('getMemberById 单行查询返回无 pin 的 User，不存在时返回 null', async () => {
+    const found = await getMemberById('u_flow_test');
+    expect(found).toEqual({
+      id: 'u_flow_test',
+      username: 'flow',
+      displayName: '流程测试',
+      avatar: '👤',
+    });
+    expect('pin' in found!).toBe(false);
+
+    expect(await getMemberById('missing_member_id')).toBeNull();
   });
 });

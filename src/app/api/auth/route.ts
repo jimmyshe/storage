@@ -1,49 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getUsers } from '@/lib/config';
 import {
+  ApiError,
   getCurrentUser,
-  isGatePassed,
   getGateCookieOptions,
   getSessionCookieOptions,
+  isGatePassed,
+  listMembers,
+  withApiError,
 } from '@/lib/auth';
 import { attemptGateAccess, attemptMemberLogin, AuthFlowResult } from '@/lib/authFlow';
-
-// GET: Check gate status. If gate is passed, return public member list and current user.
-export async function GET(req: NextRequest) {
-  const gatePassed = await isGatePassed(req);
-
-  if (!gatePassed) {
-    return NextResponse.json({
-      gatePassed: false,
-      users: [],
-      currentUser: null,
-    });
-  }
-
-  const rawUsers = await getUsers();
-  const users = rawUsers.map((u) => ({
-    id: u.id,
-    username: u.username,
-    displayName: u.displayName,
-    avatar: u.avatar,
-    hasPin: Boolean(u.pin && u.pin.trim().length > 0),
-  }));
-
-  const currentUser = await getCurrentUser(req);
-
-  return NextResponse.json({
-    gatePassed: true,
-    users,
-    currentUser: currentUser
-      ? {
-          id: currentUser.id,
-          username: currentUser.username,
-          displayName: currentUser.displayName,
-          avatar: currentUser.avatar,
-        }
-      : null,
-  });
-}
 
 /** 编排结果 → NextResponse:失败映射 status,成功种 cookie */
 function respond(req: NextRequest, result: AuthFlowResult): NextResponse {
@@ -62,32 +27,52 @@ function respond(req: NextRequest, result: AuthFlowResult): NextResponse {
   return response;
 }
 
-// POST: (1) Household Gate Authentication or (2) Member Login — 编排见 lib/authFlow.ts
-export async function POST(req: NextRequest) {
-  try {
-    const body = (await req.json()) as any;
-    const { action, householdPassword, rememberDevice, userId, pin } = body;
+// GET: Check gate status. If gate is passed, return public member list and current user.
+export const GET = withApiError(async (req) => {
+  const gatePassed = await isGatePassed(req);
 
-    if (action === 'gate' || householdPassword !== undefined) {
-      return respond(req, await attemptGateAccess(req, { householdPassword, rememberDevice }));
-    }
-
-    if (action === 'member' || userId !== undefined) {
-      return respond(req, await attemptMemberLogin(req, { userId, pin }));
-    }
-
-    return NextResponse.json({ error: '无效的操作请求' }, { status: 400 });
-  } catch (err: any) {
-    console.error('Auth API Error:', err);
-    return NextResponse.json(
-      { error: err.message || '登录验证失败' },
-      { status: typeof err?.status === 'number' ? err.status : 500 }
-    );
+  if (!gatePassed) {
+    return {
+      gatePassed: false,
+      users: [],
+      currentUser: null,
+    };
   }
-}
+
+  const [users, currentUser] = await Promise.all([listMembers(), getCurrentUser(req)]);
+
+  return {
+    gatePassed: true,
+    users,
+    currentUser: currentUser
+      ? {
+          id: currentUser.id,
+          username: currentUser.username,
+          displayName: currentUser.displayName,
+          avatar: currentUser.avatar,
+        }
+      : null,
+  };
+});
+
+// POST: (1) Household Gate Authentication or (2) Member Login — 编排见 lib/authFlow.ts
+export const POST = withApiError(async (req) => {
+  const body = (await req.json()) as any;
+  const { action, householdPassword, rememberDevice, userId, pin } = body;
+
+  if (action === 'gate' || householdPassword !== undefined) {
+    return respond(req, await attemptGateAccess(req, { householdPassword, rememberDevice }));
+  }
+
+  if (action === 'member' || userId !== undefined) {
+    return respond(req, await attemptMemberLogin(req, { userId, pin }));
+  }
+
+  throw new ApiError('无效的操作请求', 400);
+});
 
 // DELETE: Logout
-export async function DELETE(req: NextRequest) {
+export const DELETE = withApiError(async (req) => {
   const { searchParams } = new URL(req.url);
   const scope = searchParams.get('scope');
 
@@ -102,4 +87,4 @@ export async function DELETE(req: NextRequest) {
   }
 
   return response;
-}
+});

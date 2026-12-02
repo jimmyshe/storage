@@ -11,6 +11,7 @@ import StockLogBadge, {
 import { canRevokeLog } from '@/lib/stockPolicy';
 import { formatDateTime } from '@/lib/utils';
 import { revoke } from '@/lib/stockActions';
+import { requestJson } from '@/lib/transport';
 
 export default function LogsPage() {
   const [logs, setLogs] = useState<StockLog[]>([]);
@@ -20,8 +21,7 @@ export default function LogsPage() {
 
   const fetchLogs = async () => {
     try {
-      const res = await fetch('/api/stock/logs?limit=200');
-      const data = await res.json();
+      const data = await requestJson<{ logs?: StockLog[] }>('/api/stock/logs?limit=200');
       setLogs(data.logs || []);
     } catch (e) {
       console.error(e);

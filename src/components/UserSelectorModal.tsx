@@ -3,7 +3,8 @@
 import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { X } from 'lucide-react';
-import { PublicUser, User } from '@/types';
+import { AuthStatusResponse, PublicUser, User } from '@/types';
+import { requestJson } from '@/lib/transport';
 import MemberPinPicker from './MemberPinPicker';
 
 interface Props {
@@ -28,8 +29,7 @@ export default function UserSelectorModal({
     if (users !== undefined) return;
     let cancelled = false;
 
-    fetch('/api/auth')
-      .then((res) => res.json())
+    requestJson<AuthStatusResponse>('/api/auth')
       .then((data) => {
         if (cancelled) return;
         if (!data.gatePassed) {

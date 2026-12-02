@@ -4,7 +4,8 @@ import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter, usePathname } from 'next/navigation';
 import { Package, User as UserIcon, History } from 'lucide-react';
-import { PublicUser, User } from '@/types';
+import { AuthStatusResponse, PublicUser, User } from '@/types';
+import { requestJson } from '@/lib/transport';
 import UserSelectorModal from './UserSelectorModal';
 
 export default function Navbar() {
@@ -21,14 +22,13 @@ export default function Navbar() {
       return;
     }
     try {
-      const res = await fetch('/api/auth');
-      const data = await res.json();
+      const data = await requestJson<AuthStatusResponse>('/api/auth');
       if (!data.gatePassed) {
         router.replace('/login');
         return;
       }
       setUsers(Array.isArray(data.users) ? data.users : []);
-      setCurrentUser(data.currentUser);
+      setCurrentUser(data.currentUser ?? null);
       if (!data.currentUser && pathname !== '/login') {
         setShowUserModal(true);
       }

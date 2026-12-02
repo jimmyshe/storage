@@ -1,22 +1,12 @@
 import { cookies } from 'next/headers';
 import { NextRequest, NextResponse } from 'next/server';
 import { SignJWT, jwtVerify } from 'jose';
-import { getUserById } from './config';
-import { getCfEnv } from './cf';
+import { eq } from 'drizzle-orm';
+import * as schema from '@/db/schema';
+import { getCfEnv, getDb } from './cf';
 import { ApiError } from './errors';
 import { getJwtSecret, verifyGateToken, GATE_COOKIE_NAME, GATE_EXPIRY_LONG } from './gate';
-import { User } from '@/types';
-
-// 门禁 token 的签发/校验与 secret 解析已收敛到 edge-safe 的 ./gate seam;
-// 此处 re-export 保持既有调用方不变。
-export {
-  getJwtSecret,
-  createGateToken,
-  verifyGateToken,
-  GATE_COOKIE_NAME,
-  GATE_EXPIRY_LONG,
-  GATE_EXPIRY_SESSION,
-} from './gate';
+import { PublicUser, User } from '@/types';
 
 export const MEMBER_COOKIE_NAME = 'family_session';
 export const MEMBER_EXPIRY = 30 * 24 * 60 * 60; // 30 days
@@ -96,6 +86,50 @@ export function getGateCookieOptions(req?: NextRequest | Request, rememberDevice
 
 // ------------------- Level 2: Active Member -------------------
 
+/**
+ * 读取脱敏后的家庭成员列表（绝不向调用方暴露原始 pin）。
+ * Fail closed:D1 故障向上抛 ApiError(503);空表提示运行 seed 初始化。
+ */
+export async function listMembers(): Promise<PublicUser[]> {
+  const db = getDb();
+  const rows = await db.select().from(schema.users).all();
+  if (!rows || rows.length === 0) {
+    throw new Error('用户表为空:请先运行 npm run db:seed 初始化家庭成员');
+  }
+  return rows.map((r) => ({
+    id: r.id,
+    username: r.username,
+    displayName: r.displayName,
+    avatar: r.avatar,
+    hasPin: Boolean(r.pin && r.pin.trim().length > 0),
+  }));
+}
+
+/** 按 ID 单行查询脱敏后的操作成员；D1 故障向上抛 ApiError(503)。 */
+export async function getMemberById(id: string): Promise<User | null> {
+  const db = getDb();
+  const rows = await db
+    .select({
+      id: schema.users.id,
+      username: schema.users.username,
+      displayName: schema.users.displayName,
+      avatar: schema.users.avatar,
+    })
+    .from(schema.users)
+    .where(eq(schema.users.id, id))
+    .all();
+
+  const row = rows[0];
+  if (!row) return null;
+
+  return {
+    id: row.id,
+    username: row.username,
+    displayName: row.displayName,
+    avatar: row.avatar,
+  };
+}
+
 export async function createSessionToken(user: User): Promise<string> {
   return new SignJWT({
     id: user.id,
@@ -110,39 +144,40 @@ export async function createSessionToken(user: User): Promise<string> {
 }
 
 export async function verifySessionToken(token: string): Promise<User | null> {
+  let payload: Record<string, unknown>;
   try {
-    const { payload } = await jwtVerify(token, getJwtSecret());
-    const userId = payload.id as string;
-    const user = await getUserById(userId);
-    if (user) return user;
-    return {
-      id: userId,
-      username: payload.username as string,
-      displayName: payload.displayName as string,
-      avatar: (payload.avatar as string) || '👤',
-    };
-  } catch (err) {
-    return null;
-  }
-}
-
-export async function getCurrentUser(req?: NextRequest | Request): Promise<User | null> {
-  try {
-    let token: string | undefined;
-    if (req && 'cookies' in req && typeof (req as any).cookies?.get === 'function') {
-      token = (req as any).cookies.get(MEMBER_COOKIE_NAME)?.value;
-    }
-    if (!token) {
-      try {
-        const cookieStore = cookies();
-        token = cookieStore.get(MEMBER_COOKIE_NAME)?.value;
-      } catch {}
-    }
-    if (!token) return null;
-    return await verifySessionToken(token);
+    const verified = await jwtVerify(token, getJwtSecret());
+    payload = verified.payload as Record<string, unknown>;
   } catch {
     return null;
   }
+
+  const userId = payload.id as string;
+  // 若 D1 绑定异常（ApiError 503），不吞掉异常，让 withApiError 返回 503 而非误报 401
+  const user = await getMemberById(userId);
+  if (user) return user;
+
+  return {
+    id: userId,
+    username: payload.username as string,
+    displayName: payload.displayName as string,
+    avatar: (payload.avatar as string) || '👤',
+  };
+}
+
+export async function getCurrentUser(req?: NextRequest | Request): Promise<User | null> {
+  let token: string | undefined;
+  if (req && 'cookies' in req && typeof (req as any).cookies?.get === 'function') {
+    token = (req as any).cookies.get(MEMBER_COOKIE_NAME)?.value;
+  }
+  if (!token) {
+    try {
+      const cookieStore = cookies();
+      token = cookieStore.get(MEMBER_COOKIE_NAME)?.value;
+    } catch {}
+  }
+  if (!token) return null;
+  return await verifySessionToken(token);
 }
 
 export function getSessionCookieOptions(req?: NextRequest | Request) {
@@ -156,90 +191,81 @@ export function getSessionCookieOptions(req?: NextRequest | Request) {
   };
 }
 
-// ------------------- Deep Route Wrapper: Active Member Seam -------------------
+// ------------------- Deep Route Wrappers: HTTP Error & Active Member Seams -------------------
 
 export { ApiError };
+
+export type ApiRouteContext<TParams = any> = {
+  params: TParams;
+};
+
+export type ApiRouteHandler<TParams = any> = (
+  req: NextRequest,
+  ctx: ApiRouteContext<TParams>
+) =>
+  | Promise<Response | NextResponse | Record<string, any> | void>
+  | Response
+  | NextResponse
+  | Record<string, any>
+  | void;
 
 export type MemberContext<TParams = any> = {
   user: User;
   params: TParams;
 };
 
-export type OptionalMemberContext<TParams = any> = {
-  user: User | null;
-  params: TParams;
-};
-
 export type MemberHandler<TParams = any> = (
   req: NextRequest,
   ctx: MemberContext<TParams>
-) => Promise<Response | NextResponse | Record<string, any> | void> | Response | NextResponse | Record<string, any> | void;
+) =>
+  | Promise<Response | NextResponse | Record<string, any> | void>
+  | Response
+  | NextResponse
+  | Record<string, any>
+  | void;
 
-export type OptionalMemberHandler<TParams = any> = (
-  req: NextRequest,
-  ctx: OptionalMemberContext<TParams>
-) => Promise<Response | NextResponse | Record<string, any> | void> | Response | NextResponse | Record<string, any> | void;
+/**
+ * 统一的 JSON API 路由错误与响应 seam：
+ * 自动解析动态 params，透传 Response/NextResponse，并将 ApiError(如 503/404/400) 与未捕获异常映射为标准 JSON 错误。
+ */
+export function withApiError<TParams = any>(handler: ApiRouteHandler<TParams>) {
+  return async (
+    req: NextRequest,
+    routeCtx?: { params: TParams }
+  ): Promise<NextResponse | Response> => {
+    try {
+      const rawParams = routeCtx?.params ? await Promise.resolve(routeCtx.params) : {};
+      const params = rawParams as TParams;
+      const result = await handler(req, { params });
+
+      if (result instanceof Response || result instanceof NextResponse) {
+        return result;
+      }
+
+      return NextResponse.json(result ?? { success: true });
+    } catch (error: any) {
+      if (error instanceof ApiError) {
+        return NextResponse.json({ error: error.message }, { status: error.status });
+      }
+      console.error('API Route Error:', error);
+      return NextResponse.json(
+        { error: error?.message || '服务器内部错误' },
+        { status: typeof error?.status === 'number' ? error.status : 500 }
+      );
+    }
+  };
+}
 
 /**
  * Deep wrapper for API route handlers requiring an authenticated Active Member.
- * Handles token verification, 401 interception, user injection, and uniform JSON error handling.
+ * Handles token verification, 401 interception, user injection, and delegates JSON/error mapping to withApiError.
  */
 export function withMember<TParams = any>(handler: MemberHandler<TParams>) {
-  return async (req: NextRequest, routeCtx?: { params: TParams }): Promise<NextResponse | Response> => {
-    try {
-      const user = await getCurrentUser(req);
-      if (!user) {
-        return NextResponse.json({ error: '未登录，请先选择家庭成员' }, { status: 401 });
-      }
-
-      const rawParams = routeCtx?.params ? await Promise.resolve(routeCtx.params) : {};
-      const params = rawParams as TParams;
-      const result = await handler(req, { user, params });
-
-      if (result instanceof Response || result instanceof NextResponse) {
-        return result;
-      }
-
-      return NextResponse.json(result ?? { success: true });
-    } catch (error: any) {
-      if (error instanceof ApiError) {
-        return NextResponse.json({ error: error.message }, { status: error.status });
-      }
-      console.error('API Route Error:', error);
-      return NextResponse.json(
-        { error: error?.message || '服务器内部错误' },
-        { status: typeof error?.status === 'number' ? error.status : 500 }
-      );
+  return withApiError<TParams>(async (req, { params }) => {
+    const user = await getCurrentUser(req);
+    if (!user) {
+      throw new ApiError('未登录，请先选择家庭成员', 401);
     }
-  };
+    return handler(req, { user, params });
+  });
 }
-
-/**
- * Deep wrapper for API route handlers with optional member context.
- */
-export function withOptionalMember<TParams = any>(handler: OptionalMemberHandler<TParams>) {
-  return async (req: NextRequest, routeCtx?: { params: TParams }): Promise<NextResponse | Response> => {
-    try {
-      const user = await getCurrentUser(req);
-      const rawParams = routeCtx?.params ? await Promise.resolve(routeCtx.params) : {};
-      const params = rawParams as TParams;
-      const result = await handler(req, { user, params });
-
-      if (result instanceof Response || result instanceof NextResponse) {
-        return result;
-      }
-
-      return NextResponse.json(result ?? { success: true });
-    } catch (error: any) {
-      if (error instanceof ApiError) {
-        return NextResponse.json({ error: error.message }, { status: error.status });
-      }
-      console.error('API Route Error:', error);
-      return NextResponse.json(
-        { error: error?.message || '服务器内部错误' },
-        { status: typeof error?.status === 'number' ? error.status : 500 }
-      );
-    }
-  };
-}
-
