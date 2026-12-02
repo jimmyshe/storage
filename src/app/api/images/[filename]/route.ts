@@ -2,10 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { ApiError } from '@/lib/errors';
 import { readImage } from '@/lib/images';
 
-export async function GET(
-  req: NextRequest,
-  { params }: { params: { filename: string } }
-) {
+export async function GET(req: NextRequest, { params }: { params: { filename: string } }) {
   try {
     const image = await readImage(params.filename);
 

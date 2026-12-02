@@ -128,9 +128,7 @@ function InboundContent() {
 export default function InboundPage() {
   return (
     <Suspense
-      fallback={
-        <div className="py-20 text-center text-sm text-gray-400">正在加载入库界面...</div>
-      }
+      fallback={<div className="py-20 text-center text-sm text-gray-400">正在加载入库界面...</div>}
     >
       <InboundContent />
     </Suspense>
